@@ -35,10 +35,7 @@ pub fn values(snapshot: &Snapshot) -> Vec<String> {
             electric,
             format!("{:.2} A", snapshot.current as f64 / 100.0),
         ),
-        show(
-            ride && snapshot.battery <= 100,
-            format!("{} %", snapshot.battery),
-        ),
+        show(snapshot.battery <= 100, format!("{} %", snapshot.battery)),
         show(ride, format!("{} rpm", snapshot.cadence)),
         format!("{} / {}", snapshot.assist, snapshot.levels),
         if snapshot.flags & 16 != 0 {
@@ -80,6 +77,7 @@ pub fn self_test() -> Result<(), String> {
         return Err("Signed telemetry/unit conversion failed".into());
     }
     snapshot.flags = 4;
+    snapshot.battery = 255;
     let cards = values(&snapshot);
     if cards[0] != "—"
         || cards[1] != "—"
@@ -88,6 +86,10 @@ pub fn self_test() -> Result<(), String> {
         || snapshot.voltage_source() != "MCU ADC"
     {
         return Err("ADC fallback or freshness masking failed".into());
+    }
+    snapshot.battery = 63;
+    if values(&snapshot)[4] != "63 %" {
+        return Err("Voltage-derived battery without CAN ride data failed".into());
     }
     Ok(())
 }

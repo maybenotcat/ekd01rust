@@ -74,8 +74,18 @@ impl Page {
                 Exit,
             ],
             Self::Display => &[
-                Units, Brightness, Theme, FlipScreen, AutoOff, Trip, Hour, Minute, Language,
-                Service, Back,
+                Units,
+                Brightness,
+                Theme,
+                FlipScreen,
+                BatterySource,
+                AutoOff,
+                Trip,
+                Hour,
+                Minute,
+                Language,
+                Service,
+                Back,
             ],
             Self::Motor => &[Levels, Limit, Wheel, Circumference, Advanced, Back],
             Self::Information => &[BatteryInfo, Errors, ErrorClear, Diagnostics, Back],
@@ -262,6 +272,7 @@ impl UiModel {
             }
             Theme => settings.theme.toggle(),
             FlipScreen => settings.flip_screen = !settings.flip_screen,
+            BatterySource => settings.battery_source = settings.battery_source.next(direction),
             PowerMode => {
                 settings.power_mode =
                     (settings.power_mode as i32 + 4 + direction).rem_euclid(4) as u8;
@@ -382,6 +393,7 @@ impl UiModel {
                 | Language
                 | Theme
                 | FlipScreen
+                | BatterySource
                 | PowerMode
                 | ServiceInterval
                 | AutoOff

@@ -516,3 +516,7 @@ msgstr "миль/ч"
 msgid "stale"
 msgstr "устарело"
 
+
+#: ui/menu-labels.slint
+msgid "Battery gauge"
+msgstr "Расчёт заряда"

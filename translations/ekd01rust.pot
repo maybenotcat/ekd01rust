@@ -517,3 +517,7 @@ msgstr ""
 msgid "stale"
 msgstr ""
 
+
+#: ui/menu-labels.slint
+msgid "Battery gauge"
+msgstr ""

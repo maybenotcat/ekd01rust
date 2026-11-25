@@ -233,7 +233,7 @@ fn legacy_language_records_migrate_without_losing_other_preferences() {
         storage::SettingsStore,
     };
     use std::cell::RefCell;
-    for version in 1u32..=6 {
+    for version in 1u32..=7 {
         for language in [0u32, 1, 2] {
             if version < 6 && language == 2 {
                 continue;
@@ -248,7 +248,8 @@ fn legacy_language_records_migrate_without_losing_other_preferences() {
                     0
                 }
                 | if version >= 4 { 1 << 12 } else { 0 }
-                | if version >= 6 { language << 16 } else { 0 };
+                | if version >= 6 { language << 16 } else { 0 }
+                | if version >= 7 { 1 << 13 } else { 0 };
             for (offset, value) in [
                 (0, 0x46504b45u32),
                 (4, version),
@@ -284,6 +285,10 @@ fn legacy_language_records_migrate_without_losing_other_preferences() {
                 if version >= 3 { language as u8 } else { 0 }
             );
             assert_eq!(preferences.settings.brightness, 4);
+            assert_eq!(
+                preferences.settings.battery_source,
+                crate::battery::BatterySource::Can
+            );
             assert!(
                 preferences.settings.flip_screen,
                 "Old records must use the new default rotation"
@@ -316,7 +321,7 @@ fn legacy_language_records_migrate_without_losing_other_preferences() {
                 preferences
             );
             let migrated = SettingsStore::new(bus).read("/prefs/b").unwrap();
-            assert_eq!(u32::from_le_bytes(migrated[4..8].try_into().unwrap()), 7);
+            assert_eq!(u32::from_le_bytes(migrated[4..8].try_into().unwrap()), 9);
         }
     }
 }

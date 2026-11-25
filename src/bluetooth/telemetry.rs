@@ -1,4 +1,4 @@
-use crate::motor::client::BikeStatus;
+use crate::{battery::BatterySource, motor::client::BikeStatus};
 use core::cell::RefCell;
 use critical_section::Mutex;
 
@@ -12,6 +12,14 @@ impl TelemetryService {
         out[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     }
     pub fn encode(status: &BikeStatus, now: u32, sequence: u16) -> [u8; 60] {
+        Self::encode_with_source(status, now, sequence, BatterySource::Can)
+    }
+    pub fn encode_with_source(
+        status: &BikeStatus,
+        now: u32,
+        sequence: u16,
+        source: BatterySource,
+    ) -> [u8; 60] {
         let mut out = [0; 60];
         for page in 0..3 {
             let offset = page * 20;
@@ -41,7 +49,7 @@ impl TelemetryService {
         Self::put16(&mut out, 12, t.current as u16);
         Self::put16(&mut out, 14, power as u16);
         out[16] = t.cadence;
-        out[17] = if t.battery <= 100 { t.battery } else { 255 };
+        out[17] = source.percentage(status, now).unwrap_or(255);
         out[18] = status.assist;
         out[19] = ride as u8
             | ((electric as u8) << 1)
@@ -61,8 +69,8 @@ impl TelemetryService {
         Self::put32(&mut out, 56, status.mcu_rx);
         out
     }
-    pub fn publish(status: &BikeStatus, now: u32, sequence: u16) {
-        let frame = Self::encode(status, now, sequence);
+    pub fn publish(status: &BikeStatus, now: u32, sequence: u16, source: BatterySource) {
+        let frame = Self::encode_with_source(status, now, sequence, source);
         critical_section::with(|cs| *FRAME.borrow(cs).borrow_mut() = frame);
     }
     pub fn snapshot() -> [u8; 60] {

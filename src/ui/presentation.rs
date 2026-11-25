@@ -94,9 +94,14 @@ impl Presenter<'_> {
         )
     }
     fn battery(&self) -> DisplayValue {
-        let t = &self.bike.telemetry;
-        if t.ride_fresh(self.now) && t.battery <= 100 {
-            DisplayValue::number(ValueKind::Percent, t.battery as i32)
+        if let Some(percent) = self
+            .model
+            .preferences
+            .settings
+            .battery_source
+            .percentage(self.bike, self.now)
+        {
+            DisplayValue::number(ValueKind::Percent, percent as i32)
         } else {
             DisplayValue::missing(ValueKind::Percent)
         }
@@ -192,6 +197,9 @@ impl Presenter<'_> {
                 s.theme == crate::preferences::DashboardTheme::Classic,
             ),
             FlipScreen => DisplayValue::option(ValueKind::Rotation, s.flip_screen),
+            BatterySource => {
+                DisplayValue::number(ValueKind::BatterySource, s.battery_source as i32)
+            }
             Brightness => DisplayValue::number(
                 ValueKind::Percent,
                 [10, 30, 50, 75, 100][s.brightness.saturating_sub(1).min(4) as usize],

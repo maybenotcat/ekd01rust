@@ -391,3 +391,7 @@ msgstr "mph"
 
 msgid "stale"
 msgstr "obsoleto"
+
+#: ui/menu-labels.slint
+msgid "Battery gauge"
+msgstr "Cálculo de carga"

@@ -3,13 +3,13 @@ extern crate alloc;
 #[cfg(test)]
 mod catalogs;
 #[cfg(test)]
-mod rotated_input;
-#[cfg(test)]
 #[allow(dead_code)]
 #[path = "../../build-support/localization.rs"]
 mod locale_registry;
 #[path = "../../src/localization.rs"]
 pub mod localization;
+#[cfg(test)]
+mod rotated_input;
 
 #[test]
 fn screen_rotation_menu_saves_both_orientations_and_reset_restores_default() {
@@ -153,6 +153,10 @@ fn controller_patch_matches_working_c_payload_without_file_header() {
     );
 }
 
+#[path = "../../src/battery.rs"]
+pub mod battery;
+#[cfg(test)]
+mod battery_gauge;
 #[path = "../../src/crc.rs"]
 pub mod crc;
 #[path = "../../src/input.rs"]

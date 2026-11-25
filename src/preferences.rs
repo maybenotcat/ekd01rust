@@ -1,7 +1,11 @@
 use crate::{crc::crc32, soc::DebugUart, storage::SettingsStore};
 use littlefs_rust::Error;
 
-const RECORD_VERSION: u32 = 7;
+const RECORD_VERSION: u32 = 9;
+const LEGACY_BATTERY_SOURCE_SHIFT: u32 = 14;
+const LEGACY_BATTERY_SOURCE_MASK: u32 = 3 << LEGACY_BATTERY_SOURCE_SHIFT;
+const BATTERY_SOURCE_SHIFT: u32 = 24;
+const BATTERY_SOURCE_MASK: u32 = 7 << BATTERY_SOURCE_SHIFT;
 const DISPLAY_FLIP_MASK: u32 = 1 << 13;
 const LANGUAGE_SHIFT: u32 = 16;
 const LANGUAGE_MASK: u32 = 0xff << LANGUAGE_SHIFT;
@@ -31,6 +35,7 @@ pub struct Settings {
     pub bluetooth: bool,
     pub language: u8,
     pub flip_screen: bool,
+    pub battery_source: crate::battery::BatterySource,
     pub power_mode: u8,
     pub service_interval_km: u32,
 }
@@ -45,6 +50,7 @@ impl Default for Settings {
             bluetooth: true,
             language: 0,
             flip_screen: true,
+            battery_source: crate::battery::BatterySource::Can,
             power_mode: 0,
             service_interval_km: 0,
         }
@@ -98,6 +104,13 @@ impl Record {
         let flags = record.word(24);
         let mask = (if version >= 6 { LANGUAGE_MASK } else { 0 })
             | (if version >= 7 { DISPLAY_FLIP_MASK } else { 0 })
+            | (if version >= 9 {
+                BATTERY_SOURCE_MASK
+            } else if version == 8 {
+                LEGACY_BATTERY_SOURCE_MASK
+            } else {
+                0
+            })
             | (if version >= 4 { 1 << 12 } else { 0 })
             | 255
             | if version >= 2 { 1 << 8 } else { 0 }
@@ -113,6 +126,9 @@ impl Record {
             || !matches!(record.word(20), 3 | 5 | 9)
             || flags & 255 > 10
             || flags & !mask != 0
+            || (version == 8
+                && ((flags & LEGACY_BATTERY_SOURCE_MASK) >> LEGACY_BATTERY_SOURCE_SHIFT) > 2)
+            || (version >= 9 && ((flags & BATTERY_SOURCE_MASK) >> BATTERY_SOURCE_SHIFT) > 4)
             || record.word(28) != crc32(&record.bytes[..28])
         {
             return None;
@@ -164,6 +180,14 @@ impl Record {
         if version >= 7 {
             out.settings.flip_screen = flags & DISPLAY_FLIP_MASK != 0;
         }
+        if version >= 8 {
+            out.settings.battery_source = crate::battery::BatterySource::from_id(if version == 8 {
+                ((flags & LEGACY_BATTERY_SOURCE_MASK) >> LEGACY_BATTERY_SOURCE_SHIFT) as u8
+            } else {
+                ((flags & BATTERY_SOURCE_MASK) >> BATTERY_SOURCE_SHIFT) as u8
+            })
+            .unwrap_or_default();
+        }
         out
     }
     fn encode(preferences: &Preferences, sequence: u32) -> Self {
@@ -175,6 +199,7 @@ impl Record {
             | (((settings.language == 1) as u32) << 9)
             | ((settings.language as u32) << LANGUAGE_SHIFT)
             | if settings.flip_screen { DISPLAY_FLIP_MASK } else { 0 }
+            | ((settings.battery_source as u32) << BATTERY_SOURCE_SHIFT)
             | ((settings.power_mode as u32) << 10)
             | ((settings.theme as u32) << 12);
         for (offset, value) in [

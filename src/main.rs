@@ -4,6 +4,7 @@
 extern crate alloc;
 
 mod application;
+mod battery;
 mod bluetooth;
 mod board;
 mod boot;

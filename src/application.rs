@@ -361,7 +361,12 @@ impl Application {
                 }
                 self.next_render = now.wrapping_add(32);
                 self.sequence = self.sequence.wrapping_add(1);
-                TelemetryService::publish(self.motor.status(), now, self.sequence);
+                TelemetryService::publish(
+                    self.motor.status(),
+                    now,
+                    self.sequence,
+                    self.model.preferences.settings.battery_source,
+                );
             }
             if self.power.state != PowerState::Off {
                 if self.ui.render().await.expect("LCD DMA") {

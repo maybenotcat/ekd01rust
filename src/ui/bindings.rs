@@ -56,6 +56,7 @@ impl From<Item> for MenuItem {
             Item::Odometer => Self::Odometer,
             Item::About => Self::About,
             Item::FlipScreen => Self::FlipScreen,
+            Item::BatterySource => Self::BatterySource,
         }
     }
 }

@@ -49,4 +49,5 @@ pub enum Item {
     Odometer,
     About,
     FlipScreen,
+    BatterySource,
 }
