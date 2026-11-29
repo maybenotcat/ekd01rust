@@ -156,7 +156,7 @@ fn uart_gpio_keys_ignore_mcu_and_keep_power() {
     }
     buttons.mcu(0x21, 5);
     assert_eq!(buttons.take(5).pressed, 0);
-    testing::value(32, registers::GPIO_INPUT_LEVEL0, 1 << 15);
+    testing::value(32, registers::GPIO_INPUT_LEVEL0, 1 << 16);
     buttons.service(&power, 5);
     buttons.service(&power, 9);
     assert_eq!(buttons.take(9).pressed, 1);
@@ -167,10 +167,18 @@ fn uart_gpio_keys_ignore_mcu_and_keep_power() {
     buttons.service(&power, 11);
     buttons.service(&power, 15);
     assert_eq!(buttons.take(15).short, 1);
-    power.pressed = true;
+    testing::value(32, registers::GPIO_INPUT_LEVEL0, 1 << 15);
     buttons.service(&power, 16);
     buttons.service(&power, 20);
-    assert_eq!(buttons.take(20).pressed, 4);
+    assert_eq!(buttons.take(20).pressed, 2);
+    testing::value(32, registers::GPIO_INPUT_LEVEL0, (1 << 16) | (1 << 15));
+    buttons.service(&power, 21);
+    buttons.service(&power, 25);
+    assert_eq!(buttons.take(25).short, 2);
+    power.pressed = true;
+    buttons.service(&power, 26);
+    buttons.service(&power, 30);
+    assert_eq!(buttons.take(30).pressed, 4);
 }
 
 #[test]

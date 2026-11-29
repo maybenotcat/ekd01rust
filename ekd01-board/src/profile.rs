@@ -17,7 +17,8 @@ impl Hardware {
     pub const fn key_columns(self) -> [u32; 2] {
         match self {
             Self::Can => [16, 14],
-            Self::Uart => [16, 15],
+            // Logical +/- order on the UART display; UI rotation is applied later.
+            Self::Uart => [15, 16],
         }
     }
     /// Asserted by the original shared GPIO-device handler, not PWM gates.

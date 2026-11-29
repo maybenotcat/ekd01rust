@@ -20,7 +20,7 @@ impl Buttons {
             None
         } else {
             let [plus, minus] = HARDWARE.key_columns();
-            DebugUart::log("[KEY] UART; GPIO21 row, GPIO16/15 columns; PMU POWER\n");
+            DebugUart::log("[KEY] UART; GPIO21 row, plus15/minus16; PMU POWER\n");
             Some(KeyMatrix::initialize(21, plus, minus))
         };
         Self {

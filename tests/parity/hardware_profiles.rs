@@ -61,11 +61,12 @@ fn hardware_profiles_cannot_be_switched_by_persisted_motor_protocol() {
 }
 
 #[test]
-fn hardware_profiles_uart_outputs_do_not_claim_the_minus_pad() {
+fn hardware_profiles_uart_outputs_do_not_claim_keypad_pads() {
     use mt2502_hal::{registers::*, testing};
     testing::reset();
     let _outputs = ekd01_board::outputs::BoardOutputs::initialize(Hardware::Uart);
-    assert_eq!(Hardware::Uart.key_columns(), [16, 15]);
+    assert_eq!(Hardware::Uart.key_columns(), [15, 16]);
+    assert_eq!(Hardware::Can.key_columns(), [16, 14]);
     for run in testing::writes() {
         let a = run.access;
         if matches!(a.address, GPIO_DIR0_SET | GPIO_OUTPUT_LEVEL0)
@@ -73,9 +74,9 @@ fn hardware_profiles_uart_outputs_do_not_claim_the_minus_pad() {
             || a.address == GPIO_OUTPUT_LEVEL0 + 8
         {
             assert_eq!(
-                a.value & (1 << 15),
+                a.value & ((1 << 15) | (1 << 16)),
                 0,
-                "GPIO15 must belong to the UART keypad"
+                "GPIO15/16 must belong to the UART keypad"
             );
         }
     }
