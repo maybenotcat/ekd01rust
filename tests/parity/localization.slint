@@ -1,5 +1,8 @@
 import { UiText } from "../../ui/text.slint";
 import { BatteryPage } from "../../ui/battery.slint";
+import { BbsText } from "../../ui/bbs-settings.slint";
+import { BbsRow } from "../../ui/types.slint";
+export { BbsRow } from "../../ui/types.slint";
 import { BatteryRow } from "../../ui/types.slint";
 export { BatteryRow, BatteryField } from "../../ui/types.slint";
 import { MenuText } from "../../ui/menu-labels.slint";
@@ -8,6 +11,9 @@ export { MenuItem, StatusCode, DisplayValue, ValueKind, StatisticKind, MenuPage 
 
 // Native UI probe: calls the same formatting functions as firmware, with no SoC.
 export component TranslationProbe inherits Window {
+    in property <BbsRow> bbs-row;
+    out property <string> bbs-value: BbsText.value(root.bbs-row);
+    out property <string> bbs-label: BbsText.label(root.bbs-row.label,root.bbs-row.index);
     in property <BatteryRow> battery-row;
     out property <string> battery-value: battery.value(root.battery-row);
     out property <string> battery-caption: battery.caption(root.battery-row);

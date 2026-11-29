@@ -1,7 +1,7 @@
 use crate::{crc::crc32, soc::DebugUart, storage::SettingsStore};
 use littlefs_rust::Error;
 
-const RECORD_VERSION: u32 = 11;
+const RECORD_VERSION: u32 = 12;
 const LEGACY_BATTERY_SOURCE_SHIFT: u32 = 14;
 const LEGACY_BATTERY_SOURCE_MASK: u32 = 3 << LEGACY_BATTERY_SOURCE_SHIFT;
 const BATTERY_SOURCE_SHIFT: u32 = 24;
@@ -23,6 +23,30 @@ mod protocol_record_tests {
         record.put(28, crc32(&record.bytes[..28]));
         record.put(96, crc32(&record.bytes[..96]));
         assert_eq!(Record::decode(&record.bytes).unwrap().preferences(), prefs);
+    }
+
+    #[test]
+    fn bbs_protocol_and_range_modes_round_trip_without_reusing_legacy_reserved_ids() {
+        use crate::motor::{bbs_fw::state::RangeMode, mode::MotorProtocol};
+        for range in [
+            RangeMode::Unknown,
+            RangeMode::Temperature,
+            RangeMode::Current,
+            RangeMode::Disabled,
+        ] {
+            let mut prefs = Preferences::default();
+            prefs.settings.motor_protocol = MotorProtocol::BbsFw;
+            prefs.settings.bbs_range_mode = range;
+            let record = Record::encode(&prefs, 8);
+            assert_eq!(Record::decode(&record.bytes).unwrap().preferences(), prefs);
+        }
+        let mut prefs = Preferences::default();
+        prefs.settings.motor_protocol = MotorProtocol::BbsFw;
+        let mut record = Record::encode(&prefs, 8);
+        record.put(4, 11);
+        record.put(28, crc32(&record.bytes[..28]));
+        record.put(96, crc32(&record.bytes[..96]));
+        assert!(Record::decode(&record.bytes).is_none());
     }
 }
 
@@ -55,6 +79,7 @@ pub struct Settings {
     pub motor_protocol: crate::motor::mode::MotorProtocol,
     pub uart_wheel_x10: u16,
     pub uart_speed_limit: u8,
+    pub bbs_range_mode: crate::motor::bbs_fw::state::RangeMode,
     pub power_mode: u8,
     pub service_interval_km: u32,
 }
@@ -73,6 +98,7 @@ impl Default for Settings {
             motor_protocol: crate::motor::mode::MotorProtocol::hardware_default(),
             uart_wheel_x10: 260,
             uart_speed_limit: 25,
+            bbs_range_mode: crate::motor::bbs_fw::state::RangeMode::Unknown,
             power_mode: 0,
             service_interval_km: 0,
         }
@@ -132,13 +158,15 @@ impl Record {
             return None;
         }
         let flags = record.word(24);
-        let mask = (if version >= 11 {
-            3 << 27
-        } else if version >= 10 {
-            1 << 27
-        } else {
-            0
-        }) | (if version >= 6 { LANGUAGE_MASK } else { 0 })
+        let mask = (if version >= 12 { 3 << 29 } else { 0 })
+            | (if version >= 11 {
+                3 << 27
+            } else if version >= 10 {
+                1 << 27
+            } else {
+                0
+            })
+            | (if version >= 6 { LANGUAGE_MASK } else { 0 })
             | (if version >= 7 { DISPLAY_FLIP_MASK } else { 0 })
             | (if version >= 9 {
                 BATTERY_SOURCE_MASK
@@ -162,7 +190,7 @@ impl Record {
             || !matches!(record.word(20), 3 | 5 | 9)
             || flags & 255 > 10
             || flags & !mask != 0
-            || (version >= 11 && (flags >> 27) & 3 == 3)
+            || (version == 11 && (flags >> 27) & 3 == 3)
             || (version == 8
                 && ((flags & LEGACY_BATTERY_SOURCE_MASK) >> LEGACY_BATTERY_SOURCE_SHIFT) > 2)
             || (version >= 9 && ((flags & BATTERY_SOURCE_MASK) >> BATTERY_SOURCE_SHIFT) > 4)
@@ -245,12 +273,16 @@ impl Record {
             out.settings.uart_wheel_x10 = self.word(92) as u16;
             out.settings.uart_speed_limit = (self.word(92) >> 16) as u8;
         }
+        if version >= 12 {
+            out.settings.bbs_range_mode =
+                crate::motor::bbs_fw::state::RangeMode::from_id(((flags >> 29) & 3) as u8);
+        }
         out
     }
     fn encode(preferences: &Preferences, sequence: u32) -> Self {
         let mut record = Self { bytes: [0; 100] };
         let settings = &preferences.settings;
-        let flags = ((settings.motor_protocol as u32) << 27)
+        let flags = ((settings.bbs_range_mode as u32) << 29) | ((settings.motor_protocol as u32) << 27)
             | settings.auto_off_minutes as u32
             | ((settings.bluetooth as u32) << 8)
             // Keep the legacy Russian bit separate from the full locale ID.

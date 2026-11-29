@@ -575,3 +575,336 @@ msgstr "ПО BMS"
 #: ui/battery.slint
 msgid "BMS hardware"
 msgstr "Плата BMS"
+
+
+#: ui/bbs-settings.slint
+msgid "Motor display units"
+msgstr "Единицы для дисплея"
+
+#: ui/bbs-settings.slint
+msgid "Maximum current"
+msgstr "Максимальный ток"
+
+#: ui/bbs-settings.slint
+msgid "Current ramp"
+msgstr "Нарастание тока"
+
+#: ui/bbs-settings.slint
+msgid "Full battery voltage"
+msgstr "Напряжение полного заряда"
+
+#: ui/bbs-settings.slint
+msgid "Low voltage cutoff"
+msgstr "Порог отключения"
+
+#: ui/bbs-settings.slint
+msgid "Maximum speed"
+msgstr "Максимальная скорость"
+
+#: ui/bbs-settings.slint
+msgid "Speed sensor"
+msgstr "Датчик скорости"
+
+#: ui/bbs-settings.slint
+msgid "Shift sensor"
+msgstr "Датчик переключения"
+
+#: ui/bbs-settings.slint
+msgid "Walk assist"
+msgstr "Пеший режим"
+
+#: ui/bbs-settings.slint
+msgid "Temperature sensors"
+msgstr "Датчики температуры"
+
+#: ui/bbs-settings.slint
+msgid "Lights mode"
+msgstr "Режим света"
+
+#: ui/bbs-settings.slint
+msgid "Chain pretension"
+msgstr "Натяжение цепи"
+
+#: ui/bbs-settings.slint
+msgid "Pretension cutoff"
+msgstr "Порог натяжения"
+
+#: ui/bbs-settings.slint
+msgid "Wheel size"
+msgstr "Размер колеса"
+
+#: ui/bbs-settings.slint
+msgid "Wheel sensor signals"
+msgstr "Импульсы на оборот"
+
+#: ui/bbs-settings.slint
+msgid "PAS start pulses"
+msgstr "Импульсы старта PAS"
+
+#: ui/bbs-settings.slint
+msgid "PAS stop delay"
+msgstr "Задержка остановки PAS"
+
+#: ui/bbs-settings.slint
+msgid "PAS keep current"
+msgstr "Ток удержания PAS"
+
+#: ui/bbs-settings.slint
+msgid "PAS keep cadence"
+msgstr "Каденс удержания PAS"
+
+#: ui/bbs-settings.slint
+msgid "Throttle start voltage"
+msgstr "Начало диапазона газа"
+
+#: ui/bbs-settings.slint
+msgid "Throttle end voltage"
+msgstr "Конец диапазона газа"
+
+#: ui/bbs-settings.slint
+msgid "Throttle start current"
+msgstr "Начальный ток газа"
+
+#: ui/bbs-settings.slint
+msgid "Throttle speed mode"
+msgstr "Ограничение газа"
+
+#: ui/bbs-settings.slint
+msgid "Throttle speed limit"
+msgstr "Скорость с газом"
+
+#: ui/bbs-settings.slint
+msgid "Shift duration"
+msgstr "Длительность переключения"
+
+#: ui/bbs-settings.slint
+msgid "Shift current threshold"
+msgstr "Ток при переключении"
+
+#: ui/bbs-settings.slint
+msgid "Walk display data"
+msgstr "Данные пешего режима"
+
+#: ui/bbs-settings.slint
+msgid "Assist mode selection"
+msgstr "Выбор режима помощи"
+
+#: ui/bbs-settings.slint
+msgid "Startup assist level"
+msgstr "Уровень при включении"
+
+#: ui/bbs-settings.slint
+msgid "Legacy display"
+msgstr "Старый дисплей"
+
+#: ui/bbs-settings.slint
+msgid "Throttle"
+msgstr "Газ"
+
+#: ui/bbs-settings.slint
+msgid "Cruise"
+msgstr "Круиз"
+
+#: ui/bbs-settings.slint
+msgid "Variable PAS"
+msgstr "Переменная помощь PAS"
+
+#: ui/bbs-settings.slint
+msgid "Torque PAS"
+msgstr "Помощь по моменту"
+
+#: ui/bbs-settings.slint
+msgid "Cadence override"
+msgstr "Приоритет по каденсу"
+
+#: ui/bbs-settings.slint
+msgid "Speed override"
+msgstr "Приоритет по скорости"
+
+#: ui/bbs-settings.slint
+msgid "Target current"
+msgstr "Заданный ток"
+
+#: ui/bbs-settings.slint
+msgid "Maximum throttle"
+msgstr "Максимальный газ"
+
+#: ui/bbs-settings.slint
+msgid "Maximum cadence"
+msgstr "Максимальный каденс"
+
+#: ui/bbs-settings.slint
+msgid "Torque amplification"
+msgstr "Усиление момента"
+
+#: ui/bbs-settings.slint
+msgid "Range field encoding"
+msgstr "Данные поля Range"
+
+#: ui/bbs-settings.slint
+msgid "Operation mode"
+msgstr "Режим работы"
+
+#: ui/bbs-settings.slint
+msgid "Motor event log"
+msgstr "Журнал мотора"
+
+#: ui/bbs-settings.slint
+msgid "Calibrate voltage"
+msgstr "Калибровка напряжения"
+
+#: ui/bbs-settings.slint
+msgid "General"
+msgstr "Общие параметры"
+
+#: ui/bbs-settings.slint
+msgid "Sensors and lights"
+msgstr "Датчики и свет"
+
+#: ui/bbs-settings.slint
+msgid "Gear shifting"
+msgstr "Переключение передач"
+
+#: ui/bbs-settings.slint
+msgid "Other settings"
+msgstr "Другие настройки"
+
+#: ui/bbs-settings.slint
+msgid "Standard levels"
+msgstr "Уровни Standard"
+
+#: ui/bbs-settings.slint
+msgid "Sport levels"
+msgstr "Уровни Sport"
+
+#: ui/bbs-settings.slint
+msgid "Tools"
+msgstr "Инструменты"
+
+#: ui/bbs-settings.slint
+msgid "Level "
+msgstr "Уровень "
+
+#: ui/bbs-settings.slint
+msgid "Reload configuration"
+msgstr "Перечитать настройки"
+
+#: ui/bbs-settings.slint
+msgid "Reset motor settings"
+msgstr "Сбросить настройки мотора"
+
+#: ui/bbs-settings.slint
+msgid "Firmware version"
+msgstr "Версия прошивки"
+
+#: ui/bbs-settings.slint
+msgid "Configuration format"
+msgstr "Формат настроек"
+
+#: ui/bbs-settings.slint
+msgid "Controller type"
+msgstr "Тип контроллера"
+
+#: ui/bbs-settings.slint
+msgid "Last event"
+msgstr "Последнее событие"
+
+#: ui/bbs-settings.slint
+msgid "Event value"
+msgstr "Данные события"
+
+#: ui/bbs-settings.slint
+msgid "Event count"
+msgstr "Количество событий"
+
+#: ui/bbs-settings.slint
+msgid "Display telemetry"
+msgstr "Данные дисплея"
+
+#: ui/bbs-settings.slint
+msgid "Confirm reset"
+msgstr "Подтвердить сброс"
+
+#: ui/bbs-settings.slint
+msgid "Metric"
+msgstr "Метрические"
+
+#: ui/bbs-settings.slint
+msgid "Imperial"
+msgstr "Имперские"
+
+#: ui/bbs-settings.slint
+msgid "inch"
+msgstr "дюйм"
+
+#: ui/bbs-settings.slint
+msgid "Controller"
+msgstr "Контроллер"
+
+#: ui/bbs-settings.slint
+msgid "Motor"
+msgstr "Мотор"
+
+#: ui/bbs-settings.slint
+msgid "Both"
+msgstr "Оба"
+
+#: ui/bbs-settings.slint
+msgid "Default"
+msgstr "Обычный"
+
+#: ui/bbs-settings.slint
+msgid "Disabled"
+msgstr "Отключено"
+
+#: ui/bbs-settings.slint
+msgid "Always on"
+msgstr "Всегда включён"
+
+#: ui/bbs-settings.slint
+msgid "Brake light"
+msgstr "Стоп-сигнал"
+
+#: ui/bbs-settings.slint
+msgid "All levels"
+msgstr "Все уровни"
+
+#: ui/bbs-settings.slint
+msgid "Standard only"
+msgstr "Только Standard"
+
+#: ui/bbs-settings.slint
+msgid "Speed"
+msgstr "Скорость"
+
+#: ui/bbs-settings.slint
+msgid "Requested current"
+msgstr "Заданный ток"
+
+#: ui/bbs-settings.slint
+msgid "Lights"
+msgstr "Свет"
+
+#: ui/bbs-settings.slint
+msgid "Brake at startup"
+msgstr "Тормоз при включении"
+
+#: ui/bbs-settings.slint
+msgid "Current"
+msgstr "Ток"
+
+#: ui/bbs-settings.slint
+msgid "Sport"
+msgstr "Sport"
+
+#: ui/bbs-settings.slint
+msgid "Unsupported configuration"
+msgstr "Формат не поддерживается"
+
+#: ui/bbs-settings.slint
+msgid "Edit"
+msgstr "Изменение"
+
+#: ui/bbs-settings.slint
+msgid "Motor restart required"
+msgstr "Нужен перезапуск мотора"

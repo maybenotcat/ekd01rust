@@ -230,6 +230,9 @@ impl Application {
         }
     }
     fn synchronize(&mut self, now: u32) {
+        if let Some(view) = self.motor.bbs_view() {
+            self.model.bbs.synchronize(view);
+        }
         let bike = self.motor.status();
         self.model.battery_pages = bike.battery_info.page_count();
         self.model.navigation.battery_page %= self.model.battery_pages;
@@ -323,6 +326,30 @@ impl Application {
         let mut first_service = true;
         loop {
             let now = Timer::now();
+            if let Some(request) = self.model.bbs.pending() {
+                use crate::ui::bbs_fw::Request;
+                let result = match request {
+                    Request::Motor(operation) => self.motor.bbs_request(operation, now),
+                    Request::Range(mode) => {
+                        self.model.preferences.settings.bbs_range_mode = mode;
+                        self.motor.bbs_range_mode(mode);
+                        self.save_pending = true;
+                        crate::motor::bafang_can::transfer::RequestResult::Accepted
+                    }
+                    Request::Mode(sport) => {
+                        self.model.preferences.settings.power_mode = sport as u8;
+                        self.motor.controls(
+                            self.model.preferences.settings.levels,
+                            self.model.assist,
+                            self.model.lights,
+                            sport as u8,
+                        );
+                        self.save_pending = true;
+                        crate::motor::bafang_can::transfer::RequestResult::Accepted
+                    }
+                };
+                self.model.bbs.delivered(result);
+            }
             self.motor.battery_monitor(
                 self.model.navigation.view == crate::ui::model::View::Information
                     && self.model.navigation.info_page == Some(crate::ui::data::Item::BatteryInfo),

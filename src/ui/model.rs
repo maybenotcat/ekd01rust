@@ -27,6 +27,7 @@ pub enum View {
     Menu,
     Diagnostics,
     Information,
+    BbsSettings,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -137,6 +138,7 @@ pub struct BasicDraft {
     pub dirty: bool,
 }
 pub struct UiModel {
+    pub bbs: super::bbs_fw::Editor,
     pub battery_pages: usize,
     pub walk: bool,
     pub motor_protocol: crate::motor::mode::MotorProtocol,
@@ -159,6 +161,7 @@ impl UiModel {
     pub fn new(mut preferences: Preferences) -> Self {
         preferences.settings.motor_protocol = preferences.settings.motor_protocol.for_hardware();
         Self {
+            bbs: super::bbs_fw::Editor::default(),
             battery_pages: 1,
             motor_protocol: preferences.settings.motor_protocol,
             walk: false,
@@ -201,6 +204,9 @@ impl UiModel {
                 Item::Back,
             ]
         } else if self.navigation.page == Page::Motor && self.uart_mode() {
+            if self.motor_protocol == crate::motor::mode::MotorProtocol::BbsFw {
+                return &[Item::Levels, Item::BbsSettings, Item::Back];
+            }
             if self.motor_protocol == crate::motor::mode::MotorProtocol::BafangUart {
                 &[Item::Levels, Item::Limit, Item::Wheel, Item::Back]
             } else {
@@ -492,6 +498,14 @@ impl UiModel {
         use Item::*;
         let mut actions = Actions::REDRAW;
         match item {
+            BbsSettings => {
+                self.bbs.open(
+                    self.preferences.settings.bbs_range_mode,
+                    self.preferences.settings.power_mode != 0,
+                    5200,
+                );
+                self.navigation.view = View::BbsSettings;
+            }
             Display => self.enter(Page::Display),
             Motor => {
                 self.enter(Page::Motor);
@@ -592,6 +606,9 @@ impl UiModel {
                     Actions::empty()
                 };
                 self.navigation.combo_fired = true;
+                if self.navigation.view == View::BbsSettings {
+                    self.bbs.finish_edit();
+                }
                 self.navigation.view = if self.navigation.view == View::Menu {
                     View::Dashboard
                 } else {
@@ -614,6 +631,13 @@ impl UiModel {
                 self.navigation.combo_fired = false;
             }
             return Actions::empty();
+        }
+        if self.navigation.view == View::BbsSettings {
+            self.navigation.repeated |= (keys.pressed | keys.repeat) & 3;
+            if !self.bbs.step(keys) {
+                self.navigation.view = View::Menu;
+            }
+            return Actions::REDRAW;
         }
         if matches!(self.navigation.view, View::Information | View::Diagnostics) {
             if self.navigation.info_page == Some(Item::BatteryInfo)

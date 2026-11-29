@@ -1,4 +1,11 @@
 //! Backend-neutral, read-only battery information. Missing data is not zero.
+bitflags::bitflags! {
+    #[derive(Clone, Copy)]
+    pub struct MeasurementFields:u8 {
+        const VOLTAGE=1;const CHARGE=2;const CURRENT=4;const TEMPERATURE=8;
+        const REMAINING=16;const FULL=32;const ABSOLUTE=64;const CYCLES=128;
+    }
+}
 #[derive(Clone, Copy, Default)]
 pub struct BatteryCapabilities {
     pub measurements: bool,
@@ -64,6 +71,8 @@ impl VersionText {
 }
 #[derive(Clone, Copy, Default)]
 pub struct BatteryInfo {
+    /// None preserves full measurement support for existing backends.
+    pub measurement_fields: Option<MeasurementFields>,
     pub capabilities: BatteryCapabilities,
     pub measurements: Option<Sample<BatteryMeasurements>>,
     pub cells: Option<Sample<CellVoltages>>,
@@ -73,15 +82,18 @@ pub struct BatteryInfo {
 impl BatteryInfo {
     pub const ROWS_PER_PAGE: usize = 5;
     pub fn row_count(&self) -> usize {
-        2 + if self.capabilities.measurements { 6 } else { 0 }
-            + if self.capabilities.cells {
-                1 + self.cells.map_or(0, |s| s.value.count as usize)
-            } else {
-                0
-            }
-            + if self.capabilities.versions { 2 } else { 0 }
+        (if self.capabilities.measurements {
+            self.measurement_fields
+                .map_or(8, |f| f.bits().count_ones() as usize)
+        } else {
+            2
+        }) + if self.capabilities.cells {
+            1 + self.cells.map_or(0, |s| s.value.count as usize)
+        } else {
+            0
+        } + if self.capabilities.versions { 2 } else { 0 }
     }
     pub fn page_count(&self) -> usize {
-        self.row_count().div_ceil(Self::ROWS_PER_PAGE)
+        self.row_count().div_ceil(Self::ROWS_PER_PAGE).max(1)
     }
 }

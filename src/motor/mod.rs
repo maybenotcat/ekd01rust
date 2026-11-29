@@ -1,4 +1,5 @@
 pub mod client;
+pub mod bbs_fw;
 pub mod battery_info;
 
 pub mod bafang_can;

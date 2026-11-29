@@ -576,3 +576,336 @@ msgstr ""
 #: ui/battery.slint
 msgid "BMS hardware"
 msgstr ""
+
+
+#: ui/bbs-settings.slint
+msgid "Motor display units"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Maximum current"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Current ramp"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Full battery voltage"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Low voltage cutoff"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Maximum speed"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Speed sensor"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Shift sensor"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Walk assist"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Temperature sensors"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Lights mode"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Chain pretension"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Pretension cutoff"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Wheel size"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Wheel sensor signals"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "PAS start pulses"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "PAS stop delay"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "PAS keep current"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "PAS keep cadence"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Throttle start voltage"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Throttle end voltage"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Throttle start current"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Throttle speed mode"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Throttle speed limit"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Shift duration"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Shift current threshold"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Walk display data"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Assist mode selection"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Startup assist level"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Legacy display"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Throttle"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Cruise"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Variable PAS"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Torque PAS"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Cadence override"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Speed override"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Target current"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Maximum throttle"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Maximum cadence"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Torque amplification"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Range field encoding"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Operation mode"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Motor event log"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Calibrate voltage"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "General"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Sensors and lights"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Gear shifting"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Other settings"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Standard levels"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Sport levels"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Tools"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Level "
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Reload configuration"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Reset motor settings"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Firmware version"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Configuration format"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Controller type"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Last event"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Event value"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Event count"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Display telemetry"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Confirm reset"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Metric"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Imperial"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "inch"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Controller"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Motor"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Both"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Default"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Disabled"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Always on"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Brake light"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "All levels"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Standard only"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Speed"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Requested current"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Lights"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Brake at startup"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Current"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Sport"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Unsupported configuration"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Edit"
+msgstr ""
+
+#: ui/bbs-settings.slint
+msgid "Motor restart required"
+msgstr ""

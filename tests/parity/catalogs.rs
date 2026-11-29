@@ -149,6 +149,36 @@ fn existing_component_updates_when_bundled_language_changes() {
     assert_eq!(probe.get_unknown_label(), "Unknown");
     assert_eq!(probe.get_modified_label(), "+ modified");
     assert_eq!(probe.get_language_name(), "English");
+    for id in (0..46).chain(100..112).chain(150..153).chain(250..257) {
+        probe.set_bbs_row(BbsRow {
+            label: id,
+            index: 9,
+            ..Default::default()
+        });
+        assert!(
+            !probe.get_bbs_label().is_empty(),
+            "Missing bbs-fw label {id}"
+        );
+    }
+    for (id, value, expected) in [
+        (3, 5460, "54.60 V"),
+        (13, 275, "27.5 inch"),
+        (16, 55, "550 ms"),
+        (19, 1250, "1250 mV"),
+        (41, 17, "1.7x"),
+        (27, 12, "PAS9 + Lights"),
+        (42, 0, "Unknown"),
+        (43, 1, "Sport"),
+        (151, 1, "Confirm reset"),
+    ] {
+        probe.set_bbs_row(BbsRow {
+            label: id,
+            value,
+            available: true,
+            ..Default::default()
+        });
+        assert_eq!(probe.get_bbs_value(), expected);
+    }
     probe.set_battery_row(BatteryRow {
         field: BatteryField::Temperature,
         value: -123,
@@ -195,6 +225,11 @@ fn existing_component_updates_when_bundled_language_changes() {
     });
     assert_eq!(probe.get_formatted_value(), "-- мм");
     slint::select_bundled_translation("es").unwrap();
+    probe.set_bbs_row(BbsRow {
+        label: 1,
+        ..Default::default()
+    });
+    assert_ne!(probe.get_bbs_label(), "Maximum current");
     assert_eq!(probe.get_battery_caption(), "Voltaje");
     assert_eq!(probe.get_label(), "Idioma");
     assert_eq!(probe.get_message(), "Fallo al guardar ajustes");
@@ -343,7 +378,7 @@ fn legacy_language_records_migrate_without_losing_other_preferences() {
                 preferences
             );
             let migrated = SettingsStore::new(bus).read("/prefs/b").unwrap();
-            assert_eq!(u32::from_le_bytes(migrated[4..8].try_into().unwrap()), 11);
+            assert_eq!(u32::from_le_bytes(migrated[4..8].try_into().unwrap()), 12);
         }
     }
 }

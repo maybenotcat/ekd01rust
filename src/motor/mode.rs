@@ -6,6 +6,7 @@ pub enum MotorProtocol {
     BafangCan = 0,
     TongshengUart = 1,
     BafangUart = 2,
+    BbsFw = 3,
 }
 impl MotorProtocol {
     pub const fn for_hardware(self) -> Self {
@@ -13,6 +14,7 @@ impl MotorProtocol {
             crate::hardware::Hardware::Can => Self::BafangCan,
             crate::hardware::Hardware::Uart => match self {
                 Self::BafangUart => Self::BafangUart,
+                Self::BbsFw => Self::BbsFw,
                 _ => Self::TongshengUart,
             },
         }
@@ -25,6 +27,7 @@ impl MotorProtocol {
             0 => Some(Self::BafangCan),
             1 => Some(Self::TongshengUart),
             2 => Some(Self::BafangUart),
+            3 => Some(Self::BbsFw),
             _ => None,
         }
     }
@@ -32,7 +35,8 @@ impl MotorProtocol {
         match self {
             Self::BafangCan => Self::TongshengUart,
             Self::TongshengUart => Self::BafangUart,
-            Self::BafangUart => Self::TongshengUart,
+            Self::BafangUart => Self::BbsFw,
+            Self::BbsFw => Self::TongshengUart,
         }
     }
 }

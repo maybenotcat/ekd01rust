@@ -51,4 +51,5 @@ pub enum Item {
     FlipScreen,
     BatterySource,
     MotorProtocol,
+    BbsSettings,
 }

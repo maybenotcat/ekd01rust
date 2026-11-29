@@ -4,6 +4,7 @@ export enum Screen {
     menu,
     diagnostics,
     information,
+    bbs-settings,
 }
 export enum MenuPage {
     root,
@@ -67,6 +68,7 @@ export enum MenuItem {
     flip-screen,
     battery-source,
     motor-protocol,
+    bbs-settings,
 }
 
 export enum StatusCode {
@@ -102,6 +104,7 @@ export enum BatteryField {
 }
 // Values use mV, mA, mAh and tenths C; labels and formatting stay in Slint.
 export struct BatteryRow { field: BatteryField, value: int, text: string, available: bool, index: int }
+export struct BbsRow { label: int, index: int, value: int, text: string, available: bool, navigation: bool }
 
 // Base-10000 parts preserve all u32 counter digits through the UI boundary.
 export struct CounterValue { upper: int, lower: int }

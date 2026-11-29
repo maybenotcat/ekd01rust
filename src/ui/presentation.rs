@@ -1,5 +1,5 @@
 use super::{
-    BatteryField, BatteryRow, CounterValue, DashboardData, DiagnosticsData, DisplayValue,
+    BatteryField, BatteryRow, BbsRow, CounterValue, DashboardData, DiagnosticsData, DisplayValue,
     InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, UserInterface, ValueKind,
     data::Item,
     model::{Page, UiModel, View},
@@ -500,6 +500,22 @@ impl Presenter<'_> {
                 battery.available.then_some(battery.whole),
             ));
         }
+        if let Some(fields) = info.measurement_fields {
+            use crate::motor::battery_info::MeasurementFields as F;
+            rows.retain(|row| {
+                fields.contains(match row.field {
+                    BatteryField::Voltage => F::VOLTAGE,
+                    BatteryField::Charge => F::CHARGE,
+                    BatteryField::Current => F::CURRENT,
+                    BatteryField::Temperature => F::TEMPERATURE,
+                    BatteryField::RemainingCapacity => F::REMAINING,
+                    BatteryField::FullCapacity => F::FULL,
+                    BatteryField::AbsoluteCharge => F::ABSOLUTE,
+                    BatteryField::Cycles => F::CYCLES,
+                    _ => F::empty(),
+                })
+            });
+        }
         if info.capabilities.cells {
             rows.push(row(
                 BatteryField::CellCount,
@@ -546,6 +562,110 @@ impl Presenter<'_> {
             last_can_low: (self.bike.last_id & 0xffff) as i32,
         }
     }
+    fn bbs_status(&self) -> StatusCode {
+        use crate::motor::bbs_fw::state::State;
+        if self.model.bbs.invalid {
+            return StatusCode::Invalid;
+        }
+        match self.model.bbs.view.state {
+            State::Idle | State::Reading => StatusCode::Reading,
+            State::Ready => StatusCode::Loaded,
+            State::Queued => StatusCode::Queued,
+            State::Writing => StatusCode::Writing,
+            State::Verifying => StatusCode::Verifying,
+            State::Verified => StatusCode::Verified,
+            State::Rejected | State::Unconfirmed => StatusCode::SaveError,
+            State::Timeout => StatusCode::Timeout,
+            State::Mismatch => StatusCode::Mismatch,
+            State::Unsupported => StatusCode::Invalid,
+        }
+    }
+    fn bbs_rows(&self) -> Vec<BbsRow> {
+        use super::bbs_fw::RowKind;
+        let editor = &self.model.bbs;
+        editor
+            .rows()
+            .into_iter()
+            .map(|row| {
+                let mut value = BbsRow {
+                    label: row.label as i32,
+                    index: row.index as i32,
+                    value: row.value.unwrap_or(0) as i32,
+                    available: row.value.is_some(),
+                    navigation: matches!(
+                        row.kind,
+                        RowKind::Group(_) | RowKind::Back | RowKind::Read
+                    ),
+                    ..BbsRow::default()
+                };
+                if let RowKind::Information(id) = row.kind {
+                    use alloc::format;
+                    value.text = match id {
+                        0 => editor
+                            .view
+                            .firmware
+                            .map(|v| format!("{}.{}.{}", v.major, v.minor, v.patch)),
+                        1 => editor
+                            .view
+                            .firmware
+                            .map(|v| format!("{}", v.config_version)),
+                        2 => editor.view.firmware.map(|v| {
+                            match v.controller {
+                                1 => "BBSHD",
+                                2 => "BBS02",
+                                3 => "TSDZ2",
+                                _ => "?",
+                            }
+                            .into()
+                        }),
+                        3 => editor.view.last_event.map(|e| format!("0x{:02X}", e.code)),
+                        4 => editor
+                            .view
+                            .last_event
+                            .and_then(|e| e.value.map(|v| format!("{v}"))),
+                        5 => Some(format!("{}", editor.view.event_count)),
+                        _ => editor
+                            .view
+                            .range_value
+                            .filter(|_| self.now.wrapping_sub(editor.view.range_received) < 384)
+                            .map(|raw| {
+                                use crate::motor::bbs_fw::{
+                                    settings::{Field, Parameter},
+                                    state::RangeMode,
+                                };
+                                let imperial = editor
+                                    .view
+                                    .config
+                                    .and_then(|c| c.get(Parameter::global(Field::Units)))
+                                    == Some(1);
+                                match editor.range {
+                                    RangeMode::Temperature => format!(
+                                        "{} C",
+                                        if imperial {
+                                            (raw as i32 * 100 - 5050) / 290
+                                        } else {
+                                            raw as i32
+                                        }
+                                    ),
+                                    RangeMode::Current => {
+                                        let n = if imperial {
+                                            raw as u32 * 100 / 161
+                                        } else {
+                                            raw as u32
+                                        };
+                                        format!("{}.{} A", n / 10, n % 10)
+                                    }
+                                    _ => format!("{raw}"),
+                                }
+                            }),
+                    }
+                    .map_or_else(|| "".into(), Into::into);
+                    value.available = !value.text.is_empty();
+                }
+                value
+            })
+            .collect()
+    }
 }
 
 impl UserInterface {
@@ -589,6 +709,19 @@ impl UserInterface {
             StatusCode::None
         });
         match model.navigation.view {
+            View::BbsSettings => {
+                Self::update_model(&self.bbs_rows, p.bbs_rows());
+                c.set_bbs_selected(model.bbs.selected as i32);
+                c.set_bbs_group(model.bbs.group as i32);
+                c.set_bbs_level(model.bbs.level as i32);
+                c.set_bbs_bank(model.bbs.bank as i32);
+                c.set_bbs_editing(model.bbs.editing);
+                c.set_bbs_restart(model.bbs.view.restart_required);
+                c.set_bbs_unsupported(
+                    model.bbs.view.state == crate::motor::bbs_fw::state::State::Unsupported,
+                );
+                c.set_bbs_result(p.bbs_status());
+            }
             View::Dashboard => c.set_dashboard_data(p.dashboard()),
             View::Ride => Self::update_model(&self.statistics, p.ride_rows()),
             View::Menu => {

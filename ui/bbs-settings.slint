@@ -1,0 +1,156 @@
+import { PageFrame } from "components.slint";
+import { BbsRow, StatusCode } from "types.slint";
+import { UiText } from "text.slint";
+
+export global BbsText {
+    public pure function label(id:int,index:int)->string {
+        if (id <= 14) { return root.global-first(id,index); }
+        if (id <= 29) { return root.global-second(id,index); }
+        if (id <= 41) { return root.levels(id,index); }
+        if (id <= 99) { return root.tools(id,index); }
+        if (id <= 149) { return root.groups(id,index); }
+        if (id <= 249) { return root.commands(id,index); }
+        if (id <= 999) { return root.information(id,index); }
+        return "";
+    }
+    pure function global-first(id:int,index:int)->string {
+        if (id == 0) {return @tr("Motor display units");}
+        if (id == 1) {return @tr("Maximum current");}
+        if (id == 2) {return @tr("Current ramp");}
+        if (id == 3) {return @tr("Full battery voltage");}
+        if (id == 4) {return @tr("Low voltage cutoff");}
+        if (id == 5) {return @tr("Maximum speed");}
+        if (id == 6) {return @tr("Speed sensor");}
+        if (id == 7) {return @tr("Shift sensor");}
+        if (id == 8) {return @tr("Walk assist");}
+        if (id == 9) {return @tr("Temperature sensors");}
+        if (id == 10) {return @tr("Lights mode");}
+        if (id == 11) {return @tr("Chain pretension");}
+        if (id == 12) {return @tr("Pretension cutoff");}
+        if (id == 13) {return @tr("Wheel size");}
+        if (id == 14) {return @tr("Wheel sensor signals");}
+        return "";
+    }
+    pure function global-second(id:int,index:int)->string {
+        if (id == 15) {return @tr("PAS start pulses");}
+        if (id == 16) {return @tr("PAS stop delay");}
+        if (id == 17) {return @tr("PAS keep current");}
+        if (id == 18) {return @tr("PAS keep cadence");}
+        if (id == 19) {return @tr("Throttle start voltage");}
+        if (id == 20) {return @tr("Throttle end voltage");}
+        if (id == 21) {return @tr("Throttle start current");}
+        if (id == 22) {return @tr("Throttle speed mode");}
+        if (id == 23) {return @tr("Throttle speed limit");}
+        if (id == 24) {return @tr("Shift duration");}
+        if (id == 25) {return @tr("Shift current threshold");}
+        if (id == 26) {return @tr("Walk display data");}
+        if (id == 27) {return @tr("Assist mode selection");}
+        if (id == 28) {return @tr("Startup assist level");}
+        if (id == 29) {return @tr("Legacy display");}
+        return "";
+    }
+    pure function levels(id:int,index:int)->string {
+        if (id == 30) {return "PAS";}
+        if (id == 31) {return @tr("Throttle");}
+        if (id == 32) {return @tr("Cruise");}
+        if (id == 33) {return @tr("Variable PAS");}
+        if (id == 34) {return @tr("Torque PAS");}
+        if (id == 35) {return @tr("Cadence override");}
+        if (id == 36) {return @tr("Speed override");}
+        if (id == 37) {return @tr("Target current");}
+        if (id == 38) {return @tr("Maximum throttle");}
+        if (id == 39) {return @tr("Maximum cadence");}
+        if (id == 40) {return @tr("Maximum speed");}
+        if (id == 41) {return @tr("Torque amplification");}
+        return "";
+    }
+    pure function tools(id:int,index:int)->string {
+        if (id == 42) {return @tr("Range field encoding");}
+        if (id == 43) {return @tr("Operation mode");}
+        if (id == 44) {return @tr("Motor event log");}
+        if (id == 45) {return @tr("Calibrate voltage");}
+        return "";
+    }
+    pure function groups(id:int,index:int)->string {
+        if (id == 100) {return "BBS-FW";}
+        if (id == 101) {return @tr("General");}
+        if (id == 102) {return @tr("Sensors and lights");}
+        if (id == 103) {return "PAS";}
+        if (id == 104) {return @tr("Throttle");}
+        if (id == 105) {return @tr("Gear shifting");}
+        if (id == 106) {return @tr("Other settings");}
+        if (id == 107) {return @tr("Standard levels");}
+        if (id == 108) {return @tr("Sport levels");}
+        if (id == 109) {return @tr("Tools");}
+        if (id == 110) {return @tr("Information");}
+        if (id == 111) {return @tr("Level ") + "\{index}";}
+        return "";
+    }
+    pure function commands(id:int,index:int)->string {
+        if (id == 150) {return @tr("Reload configuration");}
+        if (id == 151) {return @tr("Reset motor settings");}
+        if (id == 152) {return @tr("Back");}
+        return "";
+    }
+    pure function information(id:int,index:int)->string {
+        if (id == 250) {return @tr("Firmware version");}
+        if (id == 251) {return @tr("Configuration format");}
+        if (id == 252) {return @tr("Controller type");}
+        if (id == 253) {return @tr("Last event");}
+        if (id == 254) {return @tr("Event value");}
+        if (id == 255) {return @tr("Event count");}
+        return @tr("Display telemetry");
+    }
+    pure function two(value:int)->string {return value<10 ? "0\{value}" : "\{value}";}
+    public pure function value(row:BbsRow)->string {
+        if (row.text != "") {return row.text;}
+        if (row.navigation) {return ">";}
+        if (!row.available) {return "--";}
+        let id=row.label;let n=row.value;
+        if (id==151) {return n!=0 ? @tr("Confirm reset") : "";}
+        if (id==0) {return n==0 ? @tr("Metric") : @tr("Imperial");}
+        if (id==6 || id==7 || id==8 || id==11 || id==29 || (id>=30 && id<=36) || id==44) {return n!=0 ? @tr("On") : @tr("Off");}
+        if (id==3 || id==45) {return "\{floor(n/100)}."+root.two(mod(n,100))+" V";}
+        if (id==13) {return "\{floor(n/10)}.\{mod(n,10)} " + @tr("inch");}
+        if (id==41) {return "\{floor(n/10)}.\{mod(n,10)}x";}
+        if (id==1) {return "\{n} A";}
+        if (id==2) {return "\{n} A/s";}
+        if (id==4) {return "\{n} V";}
+        if (id==5 || id==12) {return "\{n} km/h";}
+        if (id==19 || id==20) {return "\{n} mV";}
+        if (id==16) {return "\{n*10} ms";}
+        if (id==24) {return "\{n} ms";}
+        if (id==18) {return "\{n} rpm";}
+        if (id==17 || id==21 || id==23 || id==25 || (id>=37 && id<=40) || id==111) {return "\{n}%";}
+        if (id==9) {return n==0 ? @tr("Off") : n==1 ? @tr("Controller") : n==2 ? @tr("Motor") : @tr("Both");}
+        if (id==10) {return n==0 ? @tr("Default") : n==1 ? @tr("Disabled") : n==2 ? @tr("Always on") : @tr("Brake light");}
+        if (id==22) {return n==0 ? @tr("Disabled") : n==1 ? @tr("All levels") : @tr("Standard only");}
+        if (id==26) {return n==0 ? @tr("Speed") : n==1 ? @tr("Temperature") : n==2 ? @tr("Requested current") : @tr("Charge");}
+        if (id==27) {return n==0 ? @tr("Off") : n==1 ? @tr("Standard") : n==2 ? @tr("Lights") : n==13 ? @tr("Brake at startup") : "PAS\{n - 3} + " + @tr("Lights");}
+        if (id==42) {return n==0 ? @tr("Unknown") : n==1 ? @tr("Temperature") : n==2 ? @tr("Current") : @tr("Disabled");}
+        if (id==43) {return n==0 ? @tr("Standard") : @tr("Sport");}
+        return "\{n}";
+    }
+}
+
+export component BbsSettingsPage inherits PageFrame {
+    in property <[BbsRow]> rows;
+    in property <int> selected;
+    in property <int> group:100;
+    in property <int> level;
+    in property <int> bank;
+    in property <bool> editing;
+    in property <bool> restart-required;
+    in property <bool> unsupported;
+    in property <StatusCode> result;
+    title: BbsText.label(root.group,root.level) + (root.group==111 ? (root.bank==0 ? " / " + @tr("Standard") : " / " + @tr("Sport")) : "");
+    status: root.unsupported ? @tr("Unsupported configuration") : root.editing ? @tr("Edit") : UiText.status(root.result) + (root.restart-required ? "  " + @tr("Motor restart required") : "");
+    private property <int> first: floor(root.selected/5)*5;
+    for row[index] in root.rows: Rectangle {
+        visible: index>=root.first && index<root.first+5;
+        x:8px;y:38px+mod(index,5)*34px;width:304px;height:31px;border-radius:4px;
+        background:index==root.selected ? (root.editing ? #276045 : #28466b) : #1c2939;
+        Text {x:8px;y:1px;width:288px;height:14px;vertical-alignment:center;text:BbsText.label(row.label,row.index);font-size:11px;color:white;overflow:elide;}
+        Text {x:8px;y:15px;width:288px;height:15px;vertical-alignment:center;horizontal-alignment:right;text:BbsText.value(row);font-size:12px;color:white;overflow:elide;}
+    }
+}

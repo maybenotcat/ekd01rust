@@ -5,6 +5,10 @@ use super::{
     bafang_can::settings::{BlockId, ParameterBlock},
     bafang_can::transfer::RequestResult,
     bafang_uart::BafangUartClient,
+    bbs_fw::{
+        BbsFwClient,
+        state::{Operation as BbsOperation, RangeMode, View as BbsView},
+    },
     mode::MotorProtocol,
     tongsheng::TongshengClient,
 };
@@ -12,6 +16,13 @@ use crate::preferences::Settings;
 use alloc::boxed::Box;
 
 pub trait MotorBackend {
+    fn bbs_view(&self) -> Option<&BbsView> {
+        None
+    }
+    fn bbs_request(&mut self, _operation: BbsOperation, _now: u32) -> RequestResult {
+        RequestResult::Invalid
+    }
+    fn bbs_range_mode(&mut self, _mode: RangeMode) {}
     fn battery_monitor(&mut self, _active: bool, _now: u32) {}
     fn walk(&mut self, _enabled: bool) {}
     fn status(&self) -> &BikeStatus;
@@ -38,6 +49,15 @@ pub struct MotorClient {
     backend: Box<dyn MotorBackend>,
 }
 impl MotorClient {
+    pub fn bbs_view(&self) -> Option<&BbsView> {
+        self.backend.bbs_view()
+    }
+    pub fn bbs_request(&mut self, operation: BbsOperation, now: u32) -> RequestResult {
+        self.backend.bbs_request(operation, now)
+    }
+    pub fn bbs_range_mode(&mut self, mode: RangeMode) {
+        self.backend.bbs_range_mode(mode);
+    }
     pub fn battery_monitor(&mut self, active: bool, now: u32) {
         self.backend.battery_monitor(active, now);
     }
@@ -52,6 +72,7 @@ impl MotorClient {
             MotorProtocol::BafangCan => Box::new(CanMotorClient::start(now)),
             MotorProtocol::TongshengUart => Box::new(TongshengClient::start(now, settings)),
             MotorProtocol::BafangUart => Box::new(BafangUartClient::start(now, settings)),
+            MotorProtocol::BbsFw => Box::new(BbsFwClient::start(now, settings)),
         };
         Self { backend }
     }

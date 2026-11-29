@@ -4,6 +4,9 @@ import { SettingsPage } from "settings.slint";
 import { RidePage } from "ride.slint";
 import { InformationPage } from "information.slint";
 import { BatteryPage } from "battery.slint";
+import { BbsSettingsPage } from "bbs-settings.slint";
+import { BbsRow } from "types.slint";
+export { BbsRow } from "types.slint";
 import { BatteryRow } from "types.slint";
 export { BatteryRow, BatteryField } from "types.slint";
 import { AboutPage } from "about.slint";
@@ -46,6 +49,15 @@ export component Dashboard inherits Window {
     in property <[BatteryRow]> battery-rows;
     in property <int> battery-page;
     in property <int> battery-pages: 1;
+    in property <[BbsRow]> bbs-rows;
+    in property <int> bbs-selected;
+    in property <int> bbs-group:100;
+    in property <int> bbs-level;
+    in property <int> bbs-bank;
+    in property <bool> bbs-editing;
+    in property <bool> bbs-restart;
+    in property <bool> bbs-unsupported;
+    in property <StatusCode> bbs-result;
     in property <DiagnosticsData> diagnostics-data;
     in property <StatusCode> status-code: StatusCode.none;
     in property <bool> status-error;
@@ -93,6 +105,11 @@ export component Dashboard inherits Window {
     if root.view == Screen.ride: RidePage {
         statistics: root.statistics; imperial: root.imperial;
         status: root.status; status-error: root.status-error;
+    }
+    if root.view == Screen.bbs-settings: BbsSettingsPage {
+        rows:root.bbs-rows;selected:root.bbs-selected;group:root.bbs-group;
+        level:root.bbs-level;bank:root.bbs-bank;editing:root.bbs-editing;
+        restart-required:root.bbs-restart;unsupported:root.bbs-unsupported;result:root.bbs-result;
     }
     if root.view == Screen.information && root.information-item == MenuItem.about: AboutPage {
         hardware: root.hardware;

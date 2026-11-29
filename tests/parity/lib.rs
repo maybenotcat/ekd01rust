@@ -20,6 +20,8 @@ mod stock_keypad;
 mod tongsheng_regression;
 mod uart_completion;
 mod battery_menu;
+#[cfg(test)]
+mod bbs_fw_regression;
 
 #[test]
 fn screen_rotation_menu_saves_both_orientations_and_reset_restores_default() {

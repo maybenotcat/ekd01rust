@@ -16,6 +16,7 @@ use slint::{
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel},
     },
 };
+pub mod bbs_fw;
 mod bindings;
 pub mod data;
 pub mod model;
@@ -63,6 +64,7 @@ pub struct UserInterface {
     statistics: Rc<slint::VecModel<Statistic>>,
     menu_items: Rc<slint::VecModel<MenuEntry>>,
     battery_rows: Rc<slint::VecModel<BatteryRow>>,
+    bbs_rows: Rc<slint::VecModel<BbsRow>>,
     first_frame: bool,
     language: core::cell::Cell<Option<u8>>,
     flip_screen: core::cell::Cell<bool>,
@@ -86,6 +88,8 @@ impl UserInterface {
         let statistics = Rc::new(slint::VecModel::default());
         let menu_items = Rc::new(slint::VecModel::default());
         let battery_rows = Rc::new(slint::VecModel::default());
+        let bbs_rows = Rc::new(slint::VecModel::default());
+        component.set_bbs_rows(bbs_rows.clone().into());
         component.set_battery_rows(battery_rows.clone().into());
         component.set_statistics(statistics.clone().into());
         component.set_menu_items(menu_items.clone().into());
@@ -99,6 +103,7 @@ impl UserInterface {
             statistics,
             menu_items,
             battery_rows,
+            bbs_rows,
             first_frame: true,
             language: core::cell::Cell::new(None),
             flip_screen: core::cell::Cell::new(true),

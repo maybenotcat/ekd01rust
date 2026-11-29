@@ -15,6 +15,7 @@ fn hardware_profiles_route_only_the_matching_uart_owner() {
         MotorProtocol::BafangCan,
         MotorProtocol::TongshengUart,
         MotorProtocol::BafangUart,
+        MotorProtocol::BbsFw,
     ] {
         wire::reset();
         let mut client = MotorClient::configured(
@@ -25,11 +26,14 @@ fn hardware_profiles_route_only_the_matching_uart_owner() {
             },
         );
         client.service(0, |_| {});
+        wire::advance();
+        client.service(1, |_| {});
         let packets = wire::output();
         let expected = match protocol.for_hardware() {
             MotorProtocol::BafangCan => 0xf5,
             MotorProtocol::TongshengUart => 0x59,
             MotorProtocol::BafangUart => 0x16,
+            MotorProtocol::BbsFw => 0x16,
         };
         assert_eq!(packets[0][0], expected);
     }
@@ -41,6 +45,7 @@ fn hardware_profiles_cannot_be_switched_by_persisted_motor_protocol() {
         MotorProtocol::BafangCan,
         MotorProtocol::TongshengUart,
         MotorProtocol::BafangUart,
+        MotorProtocol::BbsFw,
     ] {
         let mut prefs = Preferences::default();
         prefs.settings.motor_protocol = old;

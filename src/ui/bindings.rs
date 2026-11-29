@@ -58,6 +58,7 @@ impl From<Item> for MenuItem {
             Item::FlipScreen => Self::FlipScreen,
             Item::BatterySource => Self::BatterySource,
             Item::MotorProtocol => Self::MotorProtocol,
+            Item::BbsSettings => Self::BbsSettings,
         }
     }
 }
@@ -86,6 +87,7 @@ impl From<View> for Screen {
             View::Menu => Self::Menu,
             View::Diagnostics => Self::Diagnostics,
             View::Information => Self::Information,
+            View::BbsSettings => Self::BbsSettings,
         }
     }
 }

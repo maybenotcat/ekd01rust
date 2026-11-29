@@ -2,6 +2,8 @@
 pub mod bafang_can;
 #[path = "../../src/motor/client.rs"]
 pub mod client;
+#[path = "../../src/motor/bbs_fw/mod.rs"]
+pub mod bbs_fw;
 #[path = "../../src/motor/battery_info.rs"]
 pub mod battery_info;
 
