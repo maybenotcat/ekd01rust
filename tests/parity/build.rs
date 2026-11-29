@@ -30,6 +30,7 @@ fn main() {
         "localization.slint",
         slint_build::CompilerConfiguration::new()
             .with_bundled_translations(bundle)
+            .embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer)
             .with_default_translation_context(slint_build::DefaultTranslationContext::None),
     )
     .expect("native translation probe");

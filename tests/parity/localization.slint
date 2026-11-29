@@ -1,6 +1,7 @@
 import { UiText } from "../../ui/text.slint";
 import { BatteryPage } from "../../ui/battery.slint";
-import { BbsText } from "../../ui/bbs-settings.slint";
+import { BbsText, BbsSettingsPage } from "../../ui/bbs-settings.slint";
+import "../../assets/NotoSans-Regular.ttf";
 import { BbsRow } from "../../ui/types.slint";
 export { BbsRow } from "../../ui/types.slint";
 import { BatteryRow } from "../../ui/types.slint";
@@ -10,6 +11,14 @@ import { MenuItem, StatusCode, DisplayValue, ValueKind, StatisticKind, MenuPage 
 export { MenuItem, StatusCode, DisplayValue, ValueKind, StatisticKind, MenuPage } from "../../ui/types.slint";
 
 // Native UI probe: calls the same formatting functions as firmware, with no SoC.
+export component BbsRenderProbe inherits Window {
+    width: 320px;
+    height: 240px;
+    default-font-family: "Noto Sans";
+    in property <[BbsRow]> rows;
+    BbsSettingsPage { rows: root.rows; }
+}
+
 export component TranslationProbe inherits Window {
     in property <BbsRow> bbs-row;
     out property <string> bbs-value: BbsText.value(root.bbs-row);

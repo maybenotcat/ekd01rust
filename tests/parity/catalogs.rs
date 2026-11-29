@@ -136,6 +136,54 @@ impl slint::platform::Platform for Platform {
 }
 
 #[test]
+fn bbs_menu_captions_and_values_are_actually_rasterized() {
+    use slint::{
+        ComponentHandle,
+        platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    };
+    struct RenderPlatform(Rc<MinimalSoftwareWindow>);
+    impl slint::platform::Platform for RenderPlatform {
+        fn create_window_adapter(
+            &self,
+        ) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(RenderPlatform(window.clone()))).unwrap();
+    let probe = BbsRenderProbe::new().unwrap();
+    window.set_size(slint::PhysicalSize::new(320, 240));
+    probe.set_rows(
+        Rc::new(slint::VecModel::from(vec![BbsRow {
+            label: 101,
+            navigation: true,
+            ..Default::default()
+        }]))
+        .into(),
+    );
+    probe.show().unwrap();
+    for language in ["en", "ru", "es"] {
+        slint::select_bundled_translation(language).unwrap();
+        let mut pixels = vec![slint::Rgb8Pixel::default(); 320 * 240];
+        window.request_redraw();
+        assert!(window.draw_if_needed(|renderer| {
+            renderer.render(&mut pixels, 320);
+        }));
+        let white = |top: usize, bottom: usize| {
+            (top..bottom)
+                .flat_map(|y| &pixels[y * 320 + 16..y * 320 + 304])
+                .filter(|p| p.r > 180 && p.g > 180 && p.b > 180)
+                .count()
+        };
+        assert!(white(38, 55) > 5, "BBS caption not drawn in {language}");
+        assert!(
+            white(55, 72) > 0,
+            "BBS navigation value not drawn in {language}"
+        );
+    }
+}
+
+#[test]
 fn existing_component_updates_when_bundled_language_changes() {
     slint::platform::set_platform(Box::new(Platform)).unwrap();
     let probe = TranslationProbe::new().unwrap();
