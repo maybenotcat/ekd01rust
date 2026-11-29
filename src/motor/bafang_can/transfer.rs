@@ -171,7 +171,8 @@ impl BlockTransfer {
         };
         // N22 restarts the receive assembly when the same block header arrives.
         if matches!(self.phase, Phase::ReadHeader | Phase::ReadData)
-            && kind == 4 && command == id as u16
+            && kind == 4
+            && command == id as u16
         {
             if frame.length == 0 || frame.data[0] != 64 {
                 self.finish(TransferStatus::BadBlock);

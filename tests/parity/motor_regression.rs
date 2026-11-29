@@ -1,18 +1,24 @@
 //! Source-level regressions for N22 routing and the automatic settings flow.
+#[cfg(feature = "board-can")]
 use crate::{
     input::ButtonEvents,
+    motor::bafang_can::transfer::AdvancedView,
+    ui::{
+        data::Item,
+        model::{Actions, Page, View},
+    },
+};
+use crate::{
     motor::{
-        client::{BasicStatus, MotorClient},
-        settings::{BlockId, Parameter, ParameterBlock},
-        transfer::{AdvancedView, BlockTransfer, RequestResult, TransferStatus},
+        bafang_can::CanMotorClient as MotorClient,
+        bafang_can::settings::{BlockId, Parameter, ParameterBlock},
+        bafang_can::transfer::{BlockTransfer, RequestResult, TransferStatus},
+        client::BasicStatus,
     },
     preferences::Preferences,
     protocol::{BridgeMessage, BridgeParser, CanFrame},
     soc::bridge_uart as wire,
-    ui::{
-        data::Item,
-        model::{Actions, Page, UiModel, View},
-    },
+    ui::model::UiModel,
 };
 
 fn reply(destination: u32, operation: u32, command: u16, data: &[u8]) -> CanFrame {
@@ -304,11 +310,13 @@ fn motor_settings_basic_status_establishes_connection_and_serializes_writes() {
     assert!(!transmitted_ids().contains(&0x03113203));
 }
 
+#[cfg(feature = "board-can")]
 fn select(model: &mut UiModel, item: Item) {
     model.navigation.selected = (0..model.count())
         .find(|row| model.item(*row) == item)
         .unwrap();
 }
+#[cfg(feature = "board-can")]
 fn power(model: &mut UiModel) -> Actions {
     model.step(
         ButtonEvents {
@@ -320,6 +328,7 @@ fn power(model: &mut UiModel) -> Actions {
 }
 
 #[test]
+#[cfg(feature = "board-can")]
 fn motor_settings_menu_reads_on_entry_and_commits_on_edit_completion() {
     let mut model = UiModel::new(Preferences::default());
     model.navigation.view = View::Menu;

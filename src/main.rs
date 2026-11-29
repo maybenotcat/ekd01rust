@@ -9,6 +9,7 @@ mod bluetooth;
 mod board;
 mod boot;
 mod crc;
+mod hardware;
 mod input;
 mod localization;
 mod motor;
@@ -32,6 +33,9 @@ core::arch::global_asm!(include_str!("../platform/entry.S"), options(raw));
 pub extern "C" fn firmware_main(magic: u32, inverse: u32, version: u32, trial: u32) -> ! {
     boot::capture_handoff(magic, inverse, version, trial);
     soc::DebugUart::log("[RUST] ENTRY; UART1 115200 inherited\n");
+    soc::DebugUart::log("[RUST] HARDWARE=");
+    soc::DebugUart::log(hardware::HARDWARE.name());
+    soc::DebugUart::log("\n");
     soc::DebugUart::log("[RUST] BUILD_ID=");
     soc::DebugUart::log(BUILD_ID);
     soc::DebugUart::log("\n");

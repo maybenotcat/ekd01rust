@@ -4,6 +4,7 @@ target/
 __pycache__/
 *.pyc
 /docs/
+/doc/
 /tools/
 /vendor/
 /README*

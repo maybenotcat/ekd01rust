@@ -520,3 +520,58 @@ msgstr "устарело"
 #: ui/menu-labels.slint
 msgid "Battery gauge"
 msgstr "Расчёт заряда"
+
+msgid "Motor protocol (restart)"
+msgstr "Протокол мотора (перезапуск)"
+
+msgid "Motor offline"
+msgstr "Нет связи с мотором"
+
+
+#: ui/battery.slint
+msgid "Voltage"
+msgstr "Напряжение"
+
+#: ui/battery.slint
+msgid "Charge"
+msgstr "Заряд"
+
+#: ui/battery.slint
+msgid "Battery current"
+msgstr "Ток батареи"
+
+#: ui/battery.slint
+msgid "Temperature"
+msgstr "Температура"
+
+#: ui/battery.slint
+msgid "Remaining capacity"
+msgstr "Оставшаяся ёмкость"
+
+#: ui/battery.slint
+msgid "Full capacity"
+msgstr "Полная ёмкость"
+
+#: ui/battery.slint
+msgid "Absolute charge"
+msgstr "Абсолютный заряд"
+
+#: ui/battery.slint
+msgid "Cycles"
+msgstr "Циклы"
+
+#: ui/battery.slint
+msgid "Cell count"
+msgstr "Число ячеек"
+
+#: ui/battery.slint
+msgid "Cell "
+msgstr "Ячейка "
+
+#: ui/battery.slint
+msgid "BMS software"
+msgstr "ПО BMS"
+
+#: ui/battery.slint
+msgid "BMS hardware"
+msgstr "Плата BMS"

@@ -22,7 +22,7 @@
 - Use SDK register names where available. Renaming working driver code must not change addresses, register values or operation order.
 - Use the working C firmware and SDK as references. The original EKD01 binary is the final reference for device behavior.
 - Investigate differences before changing hardware initialization. Avoid speculative register writes.
-- Keep one firmware application that develops incrementally. Do not create separate firmware variants or build targets for each experiment.
+- Keep one application with two approved hardware builds: CAN and UART. Select them with `cargo xtask build --variant can|uart`. The bootloader is shared. Do not create additional experimental targets.
 
 ## UI
 
@@ -42,7 +42,7 @@
 
 ## Build and tools
 
-- `cargo xtask build`: build firmware and generate `target/flash-kit`.
+- `cargo xtask build --variant can|uart`: generate `target/flash-kit-can` or `target/flash-kit-uart`.
 - `cargo flasher`: run the host flasher.
 - `cargo build-ble-client`: build the desktop BLE client.
 - `cargo ble-client`: run the desktop BLE client.
@@ -53,6 +53,7 @@
 
 - Commit and push only when requested.
 - Do not commit build artifacts, caches or unrelated changes.
+- Keep `doc/` and `docs/` local; do not commit their contents or force-add them.
 - Do not rewrite remote history unless explicitly requested.
 
 If the user reports a bootloader problem, do not invent problems in the main firmware.

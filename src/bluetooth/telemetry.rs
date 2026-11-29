@@ -39,7 +39,7 @@ impl TelemetryService {
             0
         };
         let power = if electric {
-            (t.voltage as i32 * t.current as i32 / 10000).clamp(-32768, 32767)
+            t.power_watts(now).unwrap_or(0).clamp(-32768, 32767)
         } else {
             0
         };

@@ -1,7 +1,7 @@
 use crate::{crc::crc32, soc::DebugUart, storage::SettingsStore};
 use littlefs_rust::Error;
 
-const RECORD_VERSION: u32 = 9;
+const RECORD_VERSION: u32 = 11;
 const LEGACY_BATTERY_SOURCE_SHIFT: u32 = 14;
 const LEGACY_BATTERY_SOURCE_MASK: u32 = 3 << LEGACY_BATTERY_SOURCE_SHIFT;
 const BATTERY_SOURCE_SHIFT: u32 = 24;
@@ -9,6 +9,22 @@ const BATTERY_SOURCE_MASK: u32 = 7 << BATTERY_SOURCE_SHIFT;
 const DISPLAY_FLIP_MASK: u32 = 1 << 13;
 const LANGUAGE_SHIFT: u32 = 16;
 const LANGUAGE_MASK: u32 = 0xff << LANGUAGE_SHIFT;
+
+#[cfg(test)]
+mod protocol_record_tests {
+    use super::*;
+    #[test]
+    fn previous_protocol_record_still_decodes_without_changing_display_preferences() {
+        let mut prefs = Preferences::default();
+        prefs.settings.motor_protocol = crate::motor::mode::MotorProtocol::TongshengUart;
+        prefs.settings.language = 1;
+        let mut record = Record::encode(&prefs, 7);
+        record.put(4, 10);
+        record.put(28, crc32(&record.bytes[..28]));
+        record.put(96, crc32(&record.bytes[..96]));
+        assert_eq!(Record::decode(&record.bytes).unwrap().preferences(), prefs);
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -36,6 +52,9 @@ pub struct Settings {
     pub language: u8,
     pub flip_screen: bool,
     pub battery_source: crate::battery::BatterySource,
+    pub motor_protocol: crate::motor::mode::MotorProtocol,
+    pub uart_wheel_x10: u16,
+    pub uart_speed_limit: u8,
     pub power_mode: u8,
     pub service_interval_km: u32,
 }
@@ -51,6 +70,9 @@ impl Default for Settings {
             language: 0,
             flip_screen: true,
             battery_source: crate::battery::BatterySource::Can,
+            motor_protocol: crate::motor::mode::MotorProtocol::hardware_default(),
+            uart_wheel_x10: 260,
+            uart_speed_limit: 25,
             power_mode: 0,
             service_interval_km: 0,
         }
@@ -82,7 +104,7 @@ impl Preferences {
 
 #[derive(Clone)]
 struct Record {
-    bytes: [u8; 92],
+    bytes: [u8; 100],
 }
 impl Record {
     fn word(&self, offset: usize) -> u32 {
@@ -92,17 +114,31 @@ impl Record {
         self.bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     }
     fn decode(bytes: &[u8]) -> Option<Self> {
-        if !matches!(bytes.len(), 88 | 92) {
+        if !matches!(bytes.len(), 88 | 92 | 100) {
             return None;
         }
-        let mut record = Self { bytes: [0; 92] };
+        let mut record = Self { bytes: [0; 100] };
         record.bytes[..bytes.len()].copy_from_slice(bytes);
         let version = record.word(4);
-        if bytes.len() != if version >= 5 { 92 } else { 88 } {
+        if bytes.len()
+            != if version >= 10 {
+                100
+            } else if version >= 5 {
+                92
+            } else {
+                88
+            }
+        {
             return None;
         }
         let flags = record.word(24);
-        let mask = (if version >= 6 { LANGUAGE_MASK } else { 0 })
+        let mask = (if version >= 11 {
+            3 << 27
+        } else if version >= 10 {
+            1 << 27
+        } else {
+            0
+        }) | (if version >= 6 { LANGUAGE_MASK } else { 0 })
             | (if version >= 7 { DISPLAY_FLIP_MASK } else { 0 })
             | (if version >= 9 {
                 BATTERY_SOURCE_MASK
@@ -126,6 +162,7 @@ impl Record {
             || !matches!(record.word(20), 3 | 5 | 9)
             || flags & 255 > 10
             || flags & !mask != 0
+            || (version >= 11 && (flags >> 27) & 3 == 3)
             || (version == 8
                 && ((flags & LEGACY_BATTERY_SOURCE_MASK) >> LEGACY_BATTERY_SOURCE_SHIFT) > 2)
             || (version >= 9 && ((flags & BATTERY_SOURCE_MASK) >> BATTERY_SOURCE_SHIFT) > 4)
@@ -133,7 +170,19 @@ impl Record {
         {
             return None;
         }
-        let crc_offset = if version >= 5 { 88 } else { 84 };
+        let crc_offset = if version >= 10 {
+            96
+        } else if version >= 5 {
+            88
+        } else {
+            84
+        };
+        if version >= 10
+            && (!(50..=350).contains(&(record.word(92) & 0xffff))
+                || !(10..=60).contains(&(record.word(92) >> 16)))
+        {
+            return None;
+        }
         if version >= 3
             && (record.word(32) > 10000
                 || record.word(32) % 500 != 0
@@ -188,12 +237,21 @@ impl Record {
             })
             .unwrap_or_default();
         }
+        if version >= 10 {
+            out.settings.motor_protocol = crate::motor::mode::MotorProtocol::from_id(
+                ((flags >> 27) & if version >= 11 { 3 } else { 1 }) as u8,
+            )
+            .unwrap();
+            out.settings.uart_wheel_x10 = self.word(92) as u16;
+            out.settings.uart_speed_limit = (self.word(92) >> 16) as u8;
+        }
         out
     }
     fn encode(preferences: &Preferences, sequence: u32) -> Self {
-        let mut record = Self { bytes: [0; 92] };
+        let mut record = Self { bytes: [0; 100] };
         let settings = &preferences.settings;
-        let flags = settings.auto_off_minutes as u32
+        let flags = ((settings.motor_protocol as u32) << 27)
+            | settings.auto_off_minutes as u32
             | ((settings.bluetooth as u32) << 8)
             // Keep the legacy Russian bit separate from the full locale ID.
             | (((settings.language == 1) as u32) << 9)
@@ -221,7 +279,11 @@ impl Record {
         for (index, error) in preferences.errors.iter().enumerate() {
             record.put(44 + index * 4, *error);
         }
-        record.put(88, crc32(&record.bytes[..88]));
+        record.put(
+            92,
+            settings.uart_wheel_x10 as u32 | ((settings.uart_speed_limit as u32) << 16),
+        );
+        record.put(96, crc32(&record.bytes[..96]));
         record
     }
 }

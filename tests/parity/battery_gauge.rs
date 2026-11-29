@@ -30,9 +30,11 @@ fn version_eight_sources_migrate_without_losing_other_settings() {
         SettingsManager::new(store).save(&preferences).unwrap();
         let mut store = SettingsStore::new(bus.clone());
         let mut bytes = store.read("/prefs/b").unwrap();
+        bytes.truncate(92);
         bytes[4..8].copy_from_slice(&8u32.to_le_bytes());
         let flags = u32::from_le_bytes(bytes[24..28].try_into().unwrap());
-        let flags = (flags & !(7 << 24)) | ((source as u32) << 14);
+        // Version 8 predates the motor-protocol field, even in a UART test build.
+        let flags = (flags & !((7 << 24) | (3 << 27))) | ((source as u32) << 14);
         bytes[24..28].copy_from_slice(&flags.to_le_bytes());
         let header = crc32(&bytes[..28]);
         bytes[28..32].copy_from_slice(&header.to_le_bytes());

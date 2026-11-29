@@ -4,8 +4,8 @@ use crate::{
         telemetry::TelemetryService,
     },
     motor::{
+        bafang_can::settings::BlockId,
         client::{BasicStatus, MotorClient},
-        settings::BlockId,
     },
     odometer::DistanceCheckpoint,
     preferences::SettingsManager,
@@ -38,6 +38,7 @@ enum MotorRead {
 }
 
 pub struct Application {
+    _outputs: ekd01_board::outputs::BoardOutputs,
     flash: FlashBus,
     pmu: Pmu,
     rtc: Rtc,
@@ -67,18 +68,20 @@ impl Application {
         let available = flash.available();
         let bus: FlashBus = Rc::new(RefCell::new(flash));
         let mut settings = SettingsManager::new(SettingsStore::new(bus.clone()));
-        let preferences = settings.load();
+        let mut preferences = settings.load();
+        preferences.settings.motor_protocol = preferences.settings.motor_protocol.for_hardware();
         let model = UiModel::new(preferences);
         let mut pmu = Pmu::initialize();
         let display = Display::initialize(&mut pmu)
             .await
             .expect("LCD initialization");
         let ui = UserInterface::new(display).expect("Slint platform");
+        let outputs = ekd01_board::outputs::BoardOutputs::initialize(crate::hardware::HARDWARE);
         let mut backlight = Backlight::initialize();
         backlight.set_level(model.preferences.settings.brightness);
         let now = Timer::now();
         let buttons = Buttons::initialize(now);
-        let mut motor = MotorClient::start(now);
+        let mut motor = MotorClient::configured(now, &preferences.settings);
         motor.restore_trip(preferences.trip_m);
         motor.controls(
             model.preferences.settings.levels,
@@ -90,6 +93,7 @@ impl Application {
         spawner.spawn(bluetooth_task(bus.clone()).unwrap());
         DebugUart::log("[UI] APPLICATION_READY\n");
         Self {
+            _outputs: outputs,
             flash: bus,
             pmu,
             rtc: Rtc::new(),
@@ -137,6 +141,7 @@ impl Application {
                 model.lights,
                 model.preferences.settings.power_mode,
             );
+            self.motor.walk(model.walk);
         }
         if actions.contains(Actions::BRIGHTNESS) {
             self.backlight
@@ -181,7 +186,7 @@ impl Application {
             );
         }
         if actions.contains(Actions::MOTOR_APPLY) {
-            self.motor.apply_basic(
+            let result = self.motor.apply_basic(
                 [
                     if model.basic.valid == 7 {
                         model.basic.limit_x10 * 10
@@ -193,6 +198,11 @@ impl Application {
                 ],
                 now,
             );
+            if model.uart_mode()
+                && result == crate::motor::bafang_can::transfer::RequestResult::Accepted
+            {
+                model.basic.dirty = false;
+            }
         }
         if actions.contains(Actions::SAVE) {
             self.save_pending = true;
@@ -221,6 +231,8 @@ impl Application {
     }
     fn synchronize(&mut self, now: u32) {
         let bike = self.motor.status();
+        self.model.battery_pages = bike.battery_info.page_count();
+        self.model.navigation.battery_page %= self.model.battery_pages;
         self.model.motor_busy = self.pending_motor_read.is_some() || self.motor.busy();
         self.model.motor_online = bike.motor_online(now);
         let telemetry = &bike.telemetry;
@@ -258,7 +270,7 @@ impl Application {
                 self.model.clock_valid = false;
             }
         }
-        if telemetry.electric_fresh(now) && telemetry.speed != 0 {
+        if telemetry.speed_fresh(now) && telemetry.speed != 0 {
             self.last_activity = now;
         }
         if self.power.state == PowerState::Running
@@ -311,6 +323,11 @@ impl Application {
         let mut first_service = true;
         loop {
             let now = Timer::now();
+            self.motor.battery_monitor(
+                self.model.navigation.view == crate::ui::model::View::Information
+                    && self.model.navigation.info_page == Some(crate::ui::data::Item::BatteryInfo),
+                now,
+            );
             self.motor.service(now, |code| self.buttons.mcu(code, now));
             self.service_motor_read(now);
             self.synchronize(now);

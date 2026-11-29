@@ -521,3 +521,58 @@ msgstr ""
 #: ui/menu-labels.slint
 msgid "Battery gauge"
 msgstr ""
+
+msgid "Motor protocol (restart)"
+msgstr ""
+
+msgid "Motor offline"
+msgstr ""
+
+
+#: ui/battery.slint
+msgid "Voltage"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Charge"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Battery current"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Temperature"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Remaining capacity"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Full capacity"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Absolute charge"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Cycles"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Cell count"
+msgstr ""
+
+#: ui/battery.slint
+msgid "Cell "
+msgstr ""
+
+#: ui/battery.slint
+msgid "BMS software"
+msgstr ""
+
+#: ui/battery.slint
+msgid "BMS hardware"
+msgstr ""

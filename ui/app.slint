@@ -3,6 +3,9 @@ import { StandardDashboard } from "standard.slint";
 import { SettingsPage } from "settings.slint";
 import { RidePage } from "ride.slint";
 import { InformationPage } from "information.slint";
+import { BatteryPage } from "battery.slint";
+import { BatteryRow } from "types.slint";
+export { BatteryRow, BatteryField } from "types.slint";
 import { AboutPage } from "about.slint";
 import { UiText } from "text.slint";
 export { UiText } from "text.slint";
@@ -21,6 +24,7 @@ export component Dashboard inherits Window {
     in property <int> theme: 0;
     in property <bool> imperial;
     in property <string> build-id: "0123456789abcdef";
+    in property <string> hardware: "CAN";
     in property <string> git-commit: "7adae99";
     in property <bool> git-modified;
     // Standalone preview data; the presenter supplies live numeric values.
@@ -39,6 +43,9 @@ export component Dashboard inherits Window {
     in property <int> menu-selected;
     in property <MenuItem> information-item: MenuItem.battery-info;
     in property <InformationData> information-data;
+    in property <[BatteryRow]> battery-rows;
+    in property <int> battery-page;
+    in property <int> battery-pages: 1;
     in property <DiagnosticsData> diagnostics-data;
     in property <StatusCode> status-code: StatusCode.none;
     in property <bool> status-error;
@@ -88,11 +95,15 @@ export component Dashboard inherits Window {
         status: root.status; status-error: root.status-error;
     }
     if root.view == Screen.information && root.information-item == MenuItem.about: AboutPage {
+        hardware: root.hardware;
         build-id: root.build-id;
         git-commit: root.git-commit; git-modified: root.git-modified;
         status: root.status; status-error: root.status-error;
     }
-    if (root.view == Screen.information && root.information-item != MenuItem.about) || root.view == Screen.diagnostics: InformationPage {
+    if root.view == Screen.information && root.information-item == MenuItem.battery-info: BatteryPage {
+        rows: root.battery-rows; page: root.battery-page; pages: root.battery-pages;
+    }
+    if (root.view == Screen.information && root.information-item != MenuItem.about && root.information-item != MenuItem.battery-info) || root.view == Screen.diagnostics: InformationPage {
         item: root.information-item; data: root.information-data;
         diagnostics: root.diagnostics-data; show-diagnostics: root.view == Screen.diagnostics;
         status: root.status; status-error: root.status-error;

@@ -395,3 +395,58 @@ msgstr "obsoleto"
 #: ui/menu-labels.slint
 msgid "Battery gauge"
 msgstr "Cálculo de carga"
+
+msgid "Motor protocol (restart)"
+msgstr "Protocolo motor (reiniciar)"
+
+msgid "Motor offline"
+msgstr "Motor desconectado"
+
+
+#: ui/battery.slint
+msgid "Voltage"
+msgstr "Voltaje"
+
+#: ui/battery.slint
+msgid "Charge"
+msgstr "Carga"
+
+#: ui/battery.slint
+msgid "Battery current"
+msgstr "Corriente de batería"
+
+#: ui/battery.slint
+msgid "Temperature"
+msgstr "Temperatura"
+
+#: ui/battery.slint
+msgid "Remaining capacity"
+msgstr "Capacidad restante"
+
+#: ui/battery.slint
+msgid "Full capacity"
+msgstr "Capacidad completa"
+
+#: ui/battery.slint
+msgid "Absolute charge"
+msgstr "Carga absoluta"
+
+#: ui/battery.slint
+msgid "Cycles"
+msgstr "Ciclos"
+
+#: ui/battery.slint
+msgid "Cell count"
+msgstr "Número de celdas"
+
+#: ui/battery.slint
+msgid "Cell "
+msgstr "Celda "
+
+#: ui/battery.slint
+msgid "BMS software"
+msgstr "Software BMS"
+
+#: ui/battery.slint
+msgid "BMS hardware"
+msgstr "Hardware BMS"

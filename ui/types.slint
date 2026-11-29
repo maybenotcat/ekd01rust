@@ -66,6 +66,7 @@ export enum MenuItem {
     about,
     flip-screen,
     battery-source,
+    motor-protocol,
 }
 
 export enum StatusCode {
@@ -80,7 +81,7 @@ export enum ValueKind {
     distance-tenths, distance-hundredths, voltage, power,
     metric-speed, wheel, millimetres, minutes, clock,
     toggle, confirmation, theme, language, distance-unit,
-    levels, mode, kilometres, start-response, cadence, temperature, rotation, battery-source,
+    levels, mode, kilometres, start-response, cadence, temperature, rotation, battery-source, motor-protocol,
 }
 
 // Integers stay separate from presentation, including fractional zero padding.
@@ -94,6 +95,13 @@ export struct DisplayValue {
 export struct MenuEntry { kind: MenuItem, value: DisplayValue }
 export enum StatisticKind { trip, range, cadence, battery, motor, controller }
 export struct Statistic { kind: StatisticKind, value: DisplayValue }
+
+export enum BatteryField {
+    voltage, charge, current, temperature, remaining-capacity, full-capacity,
+    absolute-charge, cycles, cell-count, cell, software, hardware,
+}
+// Values use mV, mA, mAh and tenths C; labels and formatting stay in Slint.
+export struct BatteryRow { field: BatteryField, value: int, text: string, available: bool, index: int }
 
 // Base-10000 parts preserve all u32 counter digits through the UI boundary.
 export struct CounterValue { upper: int, lower: int }

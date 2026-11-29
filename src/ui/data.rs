@@ -50,4 +50,5 @@ pub enum Item {
     About,
     FlipScreen,
     BatterySource,
+    MotorProtocol,
 }

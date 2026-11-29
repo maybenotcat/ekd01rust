@@ -20,11 +20,11 @@ fn run() -> Result<()> {
     let command = args.next().unwrap_or_else(|| "help".into());
     if matches!(command.to_str(), Some("help" | "--help" | "-h")) {
         println!(
-            "cargo xtask build [--offline] [--out DIRECTORY]\n\
+            "cargo xtask build [--variant can|uart] [--offline] [--out DIRECTORY]\n\
                   cargo xtask pack [--elf FILE] [--boot-elf FILE] [--out DIRECTORY] [--identity FILE]\n\n\
                   build: compile release firmware and create a flash kit\n\
                   pack: package an existing ELF without rebuilding\n\
-                  Default kit: target/flash-kit; all paths are relative to the current directory."
+                  Default build: CAN. Kits: target/flash-kit-can and target/flash-kit-uart."
         );
         return Ok(());
     }
@@ -50,12 +50,22 @@ fn run() -> Result<()> {
         .unwrap_or_else(|| root.join("target"));
     let mut elf = target.join("armv5te-none-eabi/release/ekd01rust");
     let mut boot_elf = target.join("thumbv5te-none-eabi/release/ekd01-bootloader");
-    let mut output = target.join("flash-kit");
+    let mut output = None;
+    let mut variant = String::from("can");
     let mut identity = root.join("build/generated/build-id.json");
     let mut offline = false;
     while let Some(argument) = args.next() {
         match argument.to_str() {
             Some("--offline") if build => offline = true,
+            Some("--variant") if build => {
+                variant = args
+                    .next()
+                    .and_then(|value| value.into_string().ok())
+                    .ok_or("Missing --variant can|uart")?;
+                if !matches!(variant.as_str(), "can" | "uart") {
+                    return Err("--variant must be can or uart".into());
+                }
+            }
             Some("--elf") if !build => {
                 elf = args.next().map(PathBuf::from).ok_or("Missing --elf FILE")?
             }
@@ -66,10 +76,11 @@ fn run() -> Result<()> {
                     .ok_or("Missing --boot-elf FILE")?
             }
             Some("--out") => {
-                output = args
-                    .next()
-                    .map(PathBuf::from)
-                    .ok_or("Missing --out DIRECTORY")?
+                output = Some(
+                    args.next()
+                        .map(PathBuf::from)
+                        .ok_or("Missing --out DIRECTORY")?,
+                )
             }
             Some("--identity") if !build => {
                 identity = args
@@ -81,8 +92,22 @@ fn run() -> Result<()> {
         }
     }
     if build {
-        build::firmware(root, offline)?;
+        build::firmware(root, offline, &variant)?;
+        identity = root.join(format!("build/generated/build-id-{variant}.json"));
+        // Retain each ELF and its matching identity before building another profile.
+        let archive = target.join("variants").join(&variant);
+        std::fs::create_dir_all(&archive).map_err(|error| error.to_string())?;
+        std::fs::copy(&elf, archive.join("ekd01rust")).map_err(|error| error.to_string())?;
+        std::fs::copy(&identity, archive.join("build-id.json"))
+            .map_err(|error| error.to_string())?;
     }
+    let output = output.unwrap_or_else(|| {
+        if build {
+            target.join(format!("flash-kit-{variant}"))
+        } else {
+            target.join("flash-kit")
+        }
+    });
     package::pack(root, &elf, &boot_elf, &output, &identity)
 }
 fn main() -> ExitCode {

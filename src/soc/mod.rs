@@ -29,6 +29,9 @@ pub mod backlight {
 pub mod bridge_uart {
     pub type BridgeUart = ekd01_board::bridge_uart::BridgeUart<super::Environment>;
 }
+pub mod battery_voltage {
+    pub type BatteryVoltage = ekd01_board::battery_voltage::BatteryVoltage<super::Environment>;
+}
 pub mod btif {
     pub type Btif = mt2502_hal::btif::Btif<super::Environment>;
     pub use mt2502_hal::btif::BtifError;

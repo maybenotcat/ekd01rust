@@ -12,6 +12,7 @@ pub mod registers;
 #[cfg(feature = "register-tests")]
 pub mod testing;
 
+pub mod auxadc;
 pub mod btif;
 pub mod cache;
 #[cfg(target_arch = "arm")]
@@ -21,6 +22,7 @@ pub mod environment;
 pub mod gpio;
 pub mod gpt;
 pub mod interrupt;
+pub mod keypad;
 
 pub mod psram;
 pub mod pwm;

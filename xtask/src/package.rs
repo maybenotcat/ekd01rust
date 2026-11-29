@@ -214,6 +214,11 @@ pub fn pack(
     } else {
         None
     };
+    if let Some(info) = identity.as_ref() {
+        if info["hardware"].is_string() && matching_loader_identity(&main, info).is_none() {
+            return Err("Application build identity does not match the selected ELF".into());
+        }
+    }
     let build_id = identity
         .as_ref()
         .and_then(|value| value["build_id"].as_str())
@@ -264,10 +269,16 @@ mod tests {
     fn loader_identity_must_match_the_selected_binary() {
         let id = "0123456789abcdef";
         let info = json!({"build_id": id});
-        assert_eq!(matching_loader_identity(id.as_bytes(), &info).as_deref(), Some(id));
+        assert_eq!(
+            matching_loader_identity(id.as_bytes(), &info).as_deref(),
+            Some(id)
+        );
         assert_eq!(matching_loader_identity(b"fedcba9876543210", &info), None);
         assert_eq!(matching_loader_identity(b"", &info), None);
-        assert_eq!(matching_loader_identity(b"bad", &json!({"build_id": "bad"})), None);
+        assert_eq!(
+            matching_loader_identity(b"bad", &json!({"build_id": "bad"})),
+            None
+        );
         assert_eq!(matching_loader_identity(id.as_bytes(), &json!({})), None);
     }
     #[test]

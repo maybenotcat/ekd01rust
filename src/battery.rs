@@ -27,7 +27,7 @@ impl BatterySource {
     pub fn percentage(self, status: &BikeStatus, now: u32) -> Option<u8> {
         if self == Self::Can {
             let t = &status.telemetry;
-            return (t.ride_fresh(now) && t.battery <= 100).then_some(t.battery);
+            return (t.battery_fresh(now) && t.battery <= 100).then_some(t.battery);
         }
         let mv = if status.telemetry.electric_fresh(now) {
             status.telemetry.voltage as u32 * 10

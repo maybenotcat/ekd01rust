@@ -62,6 +62,7 @@ pub struct UserInterface {
     display: Display,
     statistics: Rc<slint::VecModel<Statistic>>,
     menu_items: Rc<slint::VecModel<MenuEntry>>,
+    battery_rows: Rc<slint::VecModel<BatteryRow>>,
     first_frame: bool,
     language: core::cell::Cell<Option<u8>>,
     flip_screen: core::cell::Cell<bool>,
@@ -76,10 +77,16 @@ impl UserInterface {
         window.set_size(PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
         let component = Dashboard::new()?;
         component.set_build_id(crate::BUILD_ID.into());
+        component.set_hardware(crate::hardware::HARDWARE.name().into());
+        component
+            .global::<UiText>()
+            .set_uart_hardware(crate::hardware::HARDWARE == crate::hardware::Hardware::Uart);
         component.set_git_commit(env!("EKD01_GIT_COMMIT").into());
         component.set_git_modified(env!("EKD01_GIT_MODIFIED") == "true");
         let statistics = Rc::new(slint::VecModel::default());
         let menu_items = Rc::new(slint::VecModel::default());
+        let battery_rows = Rc::new(slint::VecModel::default());
+        component.set_battery_rows(battery_rows.clone().into());
         component.set_statistics(statistics.clone().into());
         component.set_menu_items(menu_items.clone().into());
         component.show()?;
@@ -91,6 +98,7 @@ impl UserInterface {
             display,
             statistics,
             menu_items,
+            battery_rows,
             first_frame: true,
             language: core::cell::Cell::new(None),
             flip_screen: core::cell::Cell::new(true),

@@ -63,6 +63,19 @@ pub fn generate(root: &Path, directories: &[&str], extra_files: &[&str], metadat
             fingerprint = (fingerprint ^ byte as u64).wrapping_mul(0x100000001b3);
         }
     }
+    let hardware = if metadata_name == "build-id.json" {
+        let variant = if std::env::var_os("CARGO_FEATURE_BOARD_UART").is_some() {
+            "UART"
+        } else {
+            "CAN"
+        };
+        for byte in variant.bytes() {
+            fingerprint = (fingerprint ^ byte as u64).wrapping_mul(0x100000001b3);
+        }
+        Some(variant)
+    } else {
+        None
+    };
     let identity = format!("{fingerprint:016x}");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     write_if_changed(
@@ -73,6 +86,19 @@ pub fn generate(root: &Path, directories: &[&str], extra_files: &[&str], metadat
     fs::create_dir_all(&generated).expect("create build metadata directory");
     write_if_changed(
         &generated.join(metadata_name),
-        &format!("{{\"build_id\":\"{identity}\",\"source_fingerprint_algorithm\":\"fnv1a64\"}}\n"),
+        &format!(
+            "{{\"build_id\":\"{identity}\",\"source_fingerprint_algorithm\":\"fnv1a64\"{}}}\n",
+            hardware
+                .map(|name| format!(",\"hardware\":\"{name}\""))
+                .unwrap_or_default()
+        ),
     );
+    if let Some(variant) = hardware {
+        let metadata =
+            fs::read_to_string(generated.join(metadata_name)).expect("read generated identity");
+        write_if_changed(
+            &generated.join(format!("build-id-{}.json", variant.to_ascii_lowercase())),
+            &metadata,
+        );
+    }
 }

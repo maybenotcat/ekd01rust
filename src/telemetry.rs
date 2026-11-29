@@ -6,6 +6,9 @@ pub struct Telemetry {
     pub valid: u32,
     pub ride_tick: u32,
     pub electric_tick: u32,
+    /// Independent samples for UART protocols; CAN retains grouped timestamps.
+    pub speed_tick: Option<u32>,
+    pub battery_tick: Option<u32>,
     pub limit_tick: u32,
     pub trip_m: u32,
     pub travel_m: u32,
@@ -16,6 +19,7 @@ pub struct Telemetry {
     pub circumference: u16,
     pub limit: u16,
     pub current: i16,
+    pub filtered_power: Option<u16>,
     pub controller_c: i16,
     pub motor_c: i16,
     distance: DistanceCounter,
@@ -118,6 +122,22 @@ impl Telemetry {
     }
     pub fn electric_fresh(&self, now: u32) -> bool {
         self.valid & 2 != 0 && now.wrapping_sub(self.electric_tick) < 384
+    }
+    pub fn speed_fresh(&self, now: u32) -> bool {
+        self.valid & (2 | 8) != 0
+            && now.wrapping_sub(self.speed_tick.unwrap_or(self.electric_tick)) < 384
+    }
+    pub fn battery_fresh(&self, now: u32) -> bool {
+        self.battery_tick
+            .map_or_else(|| self.ride_fresh(now), |tick| now.wrapping_sub(tick) < 640)
+    }
+    pub fn power_watts(&self, now: u32) -> Option<i32> {
+        self.electric_fresh(now).then(|| {
+            self.filtered_power.map_or_else(
+                || (self.voltage as i64 * self.current as i64 / 10000) as i32,
+                |watts| watts as i32,
+            )
+        })
     }
     pub fn reset_trip(&mut self) {
         self.trip_m = 0;

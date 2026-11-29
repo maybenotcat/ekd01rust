@@ -1,6 +1,6 @@
 # EKD01 Rust Firmware
 
-Experimental firmware for the Bafang EKD01 CAN-bus display, written in Rust without the MediaTek SDK.
+Experimental firmware for EKD01 displays, written in Rust without the MediaTek SDK. Two hardware builds: CAN and UART. The UART build supports Tongsheng UART and Bafang UART, selected in display settings (takes effect after restart).
 
 Prototypes of all functions, including BLE, are implemented. The firmware has not been fully tested. The main screen layout still needs work. There are two main screen layouts. Both look bad.
 
@@ -20,9 +20,10 @@ Install Rust through rustup. On Windows, install MSVC Build Tools and the Window
 
 ```sh
 cargo xtask build
+cargo xtask build --variant uart
 ```
 
-The flash kit is generated in `target/flash-kit`, including the single MT2502 Embassy Boot loader.
+The default build is CAN. Kits are generated in `target/flash-kit-can` and `target/flash-kit-uart`. Both include the same single MT2502 Embassy Boot loader. CAN uses auxiliary-MCU button events; UART uses GPIO buttons. Install the build matching the physical display, not just the motor protocol.
 
 ## Flash
 
@@ -31,7 +32,7 @@ On Windows, install `drivers/windows/InstallDriver.exe`.
 For the first installation, flash both the application and the included Embassy Boot loader:
 
 ```sh
-cargo flasher download --kit target/flash-kit --bootloaders
+cargo flasher download --kit target/flash-kit-can --bootloaders
 ```
 
 Start the command, then connect the display via USB with main power disconnected. The flasher selects the first newly appearing serial port.
@@ -39,10 +40,19 @@ Start the command, then connect the display via USB with main power disconnected
 For subsequent application updates, keep the installed loader:
 
 ```sh
-cargo flasher download --kit target/flash-kit
+cargo flasher download --kit target/flash-kit-can
 ```
 
 A bad firmware image can be recovered through the chip's built-in BootROM, even if the flash bootloaders are erased. Firmware flashing does not overwrite BootROM.
+
+For a UART display, use `target/flash-kit-uart` instead. UART hardware and the new Bafang UART backend have not yet been tested on a device. UART motor settings are local values; sending them does not imply controller readback verification. CAN advanced settings remain available in the CAN build.
+
+To compile only the application without the host tools:
+
+```sh
+cargo build --release --locked --no-default-features --features board-can
+# Or: --features board-uart
+```
 
 ## BLE client
 

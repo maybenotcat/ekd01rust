@@ -1,0 +1,51 @@
+import { PageFrame } from "components.slint";
+import { BatteryField, BatteryRow } from "types.slint";
+import { MenuText } from "menu-labels.slint";
+import { MenuItem } from "types.slint";
+
+export component BatteryPage inherits PageFrame {
+    in property <[BatteryRow]> rows;
+    in property <int> page;
+    in property <int> pages: 1;
+    title: MenuText.label(MenuItem.battery-info);
+    status: "\{root.page + 1} / \{root.pages}";
+    public pure function caption(row: BatteryRow) -> string {
+        if (row.field == BatteryField.voltage) { return @tr("Voltage"); }
+        if (row.field == BatteryField.charge) { return @tr("Charge"); }
+        if (row.field == BatteryField.current) { return @tr("Battery current"); }
+        if (row.field == BatteryField.temperature) { return @tr("Temperature"); }
+        if (row.field == BatteryField.remaining-capacity) { return @tr("Remaining capacity"); }
+        if (row.field == BatteryField.full-capacity) { return @tr("Full capacity"); }
+        if (row.field == BatteryField.absolute-charge) { return @tr("Absolute charge"); }
+        if (row.field == BatteryField.cycles) { return @tr("Cycles"); }
+        if (row.field == BatteryField.cell-count) { return @tr("Cell count"); }
+        if (row.field == BatteryField.cell) { return @tr("Cell ") + "\{row.index}"; }
+        if (row.field == BatteryField.software) { return @tr("BMS software"); }
+        return @tr("BMS hardware");
+    }
+    public pure function value(row: BatteryRow) -> string {
+        if (!row.available) { return "--"; }
+        if (row.field == BatteryField.software || row.field == BatteryField.hardware) { return row.text; }
+        if (row.field == BatteryField.charge || row.field == BatteryField.absolute-charge) { return "\{row.value}%"; }
+        if (row.field == BatteryField.cell) { return "\{row.value} mV"; }
+        if (row.field == BatteryField.current) { return "\{row.value} mA"; }
+        if (row.field == BatteryField.remaining-capacity || row.field == BatteryField.full-capacity) { return "\{row.value} mAh"; }
+        if (row.field == BatteryField.voltage) {
+            return "\{floor(row.value / 1000)}.\{floor(mod(row.value,1000) / 100)}\{floor(mod(row.value,100) / 10)} V";
+        }
+        if (row.field == BatteryField.temperature) {
+            return (row.value < 0 ? "-" : "") + "\{floor(abs(row.value) / 10)}.\{mod(abs(row.value),10)} C";
+        }
+        return "\{row.value}";
+    }
+    for row[index] in root.rows: Rectangle {
+        visible: index >= root.page * 5 && index < root.page * 5 + 5;
+        private property <bool> version: row.field == BatteryField.software || row.field == BatteryField.hardware;
+        x: 8px; y: 38px + mod(index,5) * 34px; width: 304px; height: 31px;
+        border-radius: 4px; background: #1c2939;
+        Text { x: 8px; width: parent.version ? 100px : 168px; height: parent.height; vertical-alignment: center;
+            text: root.caption(row); color: white; font-size: 13px; overflow: elide; }
+        Text { x: parent.version ? 110px : 178px; width: parent.version ? 186px : 118px; height: parent.height; vertical-alignment: center;
+            horizontal-alignment: right; text: root.value(row); color: white; font-size: 14px; overflow: elide; }
+    }
+}

@@ -3,6 +3,7 @@ import { MenuText } from "menu-labels.slint";
 
 // All user-facing formatting and localization lives in Slint, not the presenter.
 export global UiText {
+    in property <bool> uart-hardware: false;
     public pure function two(value: int) -> string {
         return value < 10 ? "0\{value}" : "\{value}";
     }
@@ -79,10 +80,11 @@ export global UiText {
         return "\{data.whole} / 8";
     }
     pure function option-value(data: DisplayValue, imperial: bool) -> string {
-        if (data.kind == ValueKind.battery-source) { return data.whole == 1 ? "48 V NMC" : data.whole == 2 ? "52 V NMC" : data.whole == 3 ? "15S NMC" : data.whole == 4 ? "16S NMC" : "CAN"; }
+        if (data.kind == ValueKind.battery-source) { return data.whole == 1 ? "48 V NMC" : data.whole == 2 ? "52 V NMC" : data.whole == 3 ? "15S NMC" : data.whole == 4 ? "16S NMC" : root.uart-hardware ? @tr("MOTOR") : "CAN"; }
         if (data.kind == ValueKind.rotation) { return data.flag ? "180°" : "0°"; }
         if (data.kind == ValueKind.toggle) { return data.flag ? @tr("On") : @tr("Off"); }
         if (data.kind == ValueKind.confirmation) { return data.flag ? @tr("Yes") : @tr("No"); }
+        if (data.kind == ValueKind.motor-protocol) { return data.whole == 0 ? "Bafang CAN" : data.whole == 1 ? "Tongsheng UART" : "Bafang UART"; }
         if (data.kind == ValueKind.theme) { return data.flag ? @tr("Classic") : @tr("Standard"); }
         if (data.kind == ValueKind.distance-unit) { return root.distance-unit(imperial); }
         if (data.kind == ValueKind.clock) { return data.available ? root.two(data.whole) + ":" + root.two(data.fraction) : "--:--"; }
@@ -104,7 +106,7 @@ export global UiText {
     pure function request-status(code: StatusCode) -> string {
         if (code == StatusCode.apply) { return @tr("Apply"); }
         if (code == StatusCode.busy) { return @tr("Busy"); }
-        if (code == StatusCode.offline) { return @tr("CAN offline"); }
+        if (code == StatusCode.offline) { return root.uart-hardware ? @tr("Motor offline") : @tr("CAN offline"); }
         if (code == StatusCode.neutral) { return @tr("Set assist 0"); }
         if (code == StatusCode.invalid) { return @tr("Set values"); }
         if (code == StatusCode.queued) { return @tr("Queued"); }

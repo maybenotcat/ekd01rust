@@ -17,7 +17,6 @@ const LEGACY_PWM3_CONTROL: u16 = 7;
 
 pub struct Backlight<P: Trace> {
     _environment: PhantomData<P>,
-    _gates: [Pin; 2],
     _pwm_pin: Pin,
     _legacy_pwm: Pwm3,
     _sinks: CurrentSinks,
@@ -27,13 +26,6 @@ pub struct Backlight<P: Trace> {
 impl<P: Trace> Backlight<P> {
     pub fn initialize() -> Self {
         // Board assigns these pads and peripherals once, after PMU initialization.
-        let mut gates = unsafe { pins::BACKLIGHT_GATES.map(|number| Pin::claim(number)) };
-        for gate in &mut gates {
-            gate.set(true);
-            gate.output();
-            gate.mode(0);
-            gate.disable_pull();
-        }
         let mut pwm_pin = unsafe { Pin::claim(pins::BACKLIGHT_PWM) };
         pwm_pin.input();
         pwm_pin.disable_pull();
@@ -60,7 +52,6 @@ impl<P: Trace> Backlight<P> {
         P::log("[LCD] BACKLIGHT_PWM4_GPIO19\n");
         Self {
             _environment: PhantomData,
-            _gates: gates,
             _pwm_pin: pwm_pin,
             _legacy_pwm: legacy_pwm,
             _sinks: sinks,

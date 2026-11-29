@@ -448,6 +448,9 @@ fn execute(case: Case, legacy: bool) -> (Vec<io::Run>, bool) {
                 }
                 light.off();
             } else {
+                let _outputs = ekd01_board::outputs::BoardOutputs::initialize(
+                    ekd01_board::profile::Hardware::Can,
+                );
                 let mut light = ekd01_board::backlight::Backlight::<Env>::initialize();
                 for level in [0, 1, 2, 3, 4, 5, 6] {
                     light.set_level(level);
@@ -682,6 +685,13 @@ fn captured_register_sequences_match_frozen_reference() {
             );
         }
         let expected_ticks = io::ticks();
+        // The frozen CAN GPIO scan was replaced intentionally: CAN now uses
+        // MCU events, and the UART GPIO scanner is covered by native keypad
+        // fixtures in tests/parity. Retain the old oracle's integrity check,
+        // but do not claim byte-for-byte parity for this replaced driver.
+        if matches!(case, Case::KeyMatrix) {
+            continue;
+        }
         let (actual, actual_success) = execute(case, false);
         assert_eq!(io::ticks(), expected_ticks, "delay mismatch: {name}");
         assert_eq!(actual_success, expected_success, "{name}");

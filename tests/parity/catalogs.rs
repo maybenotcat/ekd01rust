@@ -149,7 +149,28 @@ fn existing_component_updates_when_bundled_language_changes() {
     assert_eq!(probe.get_unknown_label(), "Unknown");
     assert_eq!(probe.get_modified_label(), "+ modified");
     assert_eq!(probe.get_language_name(), "English");
+    probe.set_battery_row(BatteryRow {
+        field: BatteryField::Temperature,
+        value: -123,
+        available: true,
+        ..Default::default()
+    });
+    assert_eq!(probe.get_battery_value(), "-12.3 C");
+    assert_eq!(probe.get_battery_caption(), "Temperature");
+    probe.set_battery_row(BatteryRow {
+        field: BatteryField::Voltage,
+        value: 52050,
+        available: true,
+        ..Default::default()
+    });
+    assert_eq!(probe.get_battery_value(), "52.05 V");
+    probe.set_battery_row(BatteryRow {
+        available: false,
+        ..probe.get_battery_row()
+    });
+    assert_eq!(probe.get_battery_value(), "--");
     slint::select_bundled_translation("ru").unwrap();
+    assert_eq!(probe.get_battery_caption(), "Напряжение");
     assert_eq!(probe.get_label(), "О программе");
     assert_eq!(probe.get_message(), "Ошибка сохранения");
     assert_eq!(probe.get_formatted_value(), "742 Вт");
@@ -174,6 +195,7 @@ fn existing_component_updates_when_bundled_language_changes() {
     });
     assert_eq!(probe.get_formatted_value(), "-- мм");
     slint::select_bundled_translation("es").unwrap();
+    assert_eq!(probe.get_battery_caption(), "Voltaje");
     assert_eq!(probe.get_label(), "Idioma");
     assert_eq!(probe.get_message(), "Fallo al guardar ajustes");
     assert_eq!(probe.get_build_label(), "ID de compilación");
@@ -321,7 +343,7 @@ fn legacy_language_records_migrate_without_losing_other_preferences() {
                 preferences
             );
             let migrated = SettingsStore::new(bus).read("/prefs/b").unwrap();
-            assert_eq!(u32::from_le_bytes(migrated[4..8].try_into().unwrap()), 9);
+            assert_eq!(u32::from_le_bytes(migrated[4..8].try_into().unwrap()), 11);
         }
     }
 }

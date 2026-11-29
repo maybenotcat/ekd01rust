@@ -1,6 +1,19 @@
+#[path = "../../src/motor/bafang_can/mod.rs"]
+pub mod bafang_can;
 #[path = "../../src/motor/client.rs"]
 pub mod client;
-#[path = "../../src/motor/settings.rs"]
-pub mod settings;
-#[path = "../../src/motor/transfer.rs"]
-pub mod transfer;
+#[path = "../../src/motor/battery_info.rs"]
+pub mod battery_info;
+
+#[path = "../../src/motor/status.rs"]
+pub mod status;
+
+#[path = "../../src/motor/mode.rs"]
+pub mod mode;
+
+#[path = "../../src/motor/bafang_uart/mod.rs"]
+pub mod bafang_uart;
+#[path = "../../src/motor/tongsheng/mod.rs"]
+pub mod tongsheng;
+#[path = "../../src/motor/uart_support.rs"]
+pub mod uart_support;

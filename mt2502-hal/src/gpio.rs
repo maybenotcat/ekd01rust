@@ -43,8 +43,42 @@ impl Pin {
             GPIO_PIN_MASK(self.number),
         );
     }
-    /// Enable the verified pull-up circuit on GPIO bank zero.
-    pub fn pull_up(&mut self) {
+    /// Configure the conventional pull gates and the PUPD direction separately.
+    pub fn bias(&mut self, enabled: bool, pull_up: bool, pupd: bool) {
+        let mask = GPIO_PIN_MASK(self.number);
+        write32(
+            GPIO_BANK(
+                if enabled {
+                    GPIO_PULL0_SET
+                } else {
+                    GPIO_PULL0_CLR
+                },
+                self.number,
+            ),
+            mask,
+        );
+        write32(
+            GPIO_BANK(
+                if pull_up {
+                    GPIO_PULLSEL0_SET
+                } else {
+                    GPIO_PULLSEL0_CLR
+                },
+                self.number,
+            ),
+            mask,
+        );
+        write32(
+            GPIO_BANK(
+                if pupd { GPIO_PUPD0_SET } else { GPIO_PUPD0_CLR },
+                self.number,
+            ),
+            mask,
+        );
+    }
+    /// Set the MT6261/MT2502 PUPD/R0/R1 pull-up network on bank-zero pads.
+    /// Matches the original software keypad GPIO_CMD_SET_PUPD_R0_R1(1, 0, 1).
+    pub fn pull_up_resistor(&mut self) {
         assert!(
             self.number < 32,
             "pull-up configuration is implemented for bank zero"
@@ -52,6 +86,10 @@ impl Pin {
         write32(GPIO_R0_CLR_REG0, 1 << self.number);
         write32(GPIO_R1_SET_REG0, 1 << self.number);
         write32(GPIO_PUPD0_CLR, 1 << self.number);
+    }
+    /// Enable both the resistor network and the conventional GPIO pull gates.
+    pub fn pull_up(&mut self) {
+        self.pull_up_resistor();
         write32(GPIO_PULLSEL0_SET, 1 << self.number);
         write32(GPIO_PULL0_SET, 1 << self.number);
     }
@@ -73,4 +111,10 @@ impl Pin {
 
 pub fn input_bank_zero() -> u32 {
     read32(GPIO_INPUT_LEVEL0)
+}
+
+/// Enable the 1.2 Mohm column bias when the hardware keypad is disabled.
+/// Original CAN N22 sw_kbd_init and the MT6261 SDK write the same value.
+pub fn configure_software_keypad_bias() {
+    write32(KPAD_GPIO_PULL_CONFIG, KPAD_GPIO_PULL_CONFIG_SINGLE_KEY);
 }

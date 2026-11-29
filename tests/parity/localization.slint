@@ -1,10 +1,17 @@
 import { UiText } from "../../ui/text.slint";
+import { BatteryPage } from "../../ui/battery.slint";
+import { BatteryRow } from "../../ui/types.slint";
+export { BatteryRow, BatteryField } from "../../ui/types.slint";
 import { MenuText } from "../../ui/menu-labels.slint";
 import { MenuItem, StatusCode, DisplayValue, ValueKind, StatisticKind, MenuPage } from "../../ui/types.slint";
 export { MenuItem, StatusCode, DisplayValue, ValueKind, StatisticKind, MenuPage } from "../../ui/types.slint";
 
 // Native UI probe: calls the same formatting functions as firmware, with no SoC.
 export component TranslationProbe inherits Window {
+    in property <BatteryRow> battery-row;
+    out property <string> battery-value: battery.value(root.battery-row);
+    out property <string> battery-caption: battery.caption(root.battery-row);
+    battery := BatteryPage { visible: false; }
     in property <MenuItem> item: MenuItem.about;
     in property <StatusCode> status: StatusCode.settings-save-failed;
     in property <DisplayValue> value: { kind: ValueKind.power, whole: 742, available: true };

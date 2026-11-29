@@ -1,15 +1,15 @@
 use super::{
-    CounterValue, DashboardData, DiagnosticsData, DisplayValue, InformationData, MenuEntry,
-    Statistic, StatisticKind, StatusCode, UserInterface, ValueKind,
+    BatteryField, BatteryRow, CounterValue, DashboardData, DiagnosticsData, DisplayValue,
+    InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, UserInterface, ValueKind,
     data::Item,
     model::{Page, UiModel, View},
 };
 use crate::{
     bluetooth::state::BluetoothState,
     motor::{
+        bafang_can::settings::{BlockId, Parameter},
+        bafang_can::transfer::{RequestResult, TransferStatus},
         client::{BasicStatus, BikeStatus},
-        settings::{BlockId, Parameter},
-        transfer::{RequestResult, TransferStatus},
     },
 };
 use alloc::vec::Vec;
@@ -197,6 +197,9 @@ impl Presenter<'_> {
                 s.theme == crate::preferences::DashboardTheme::Classic,
             ),
             FlipScreen => DisplayValue::option(ValueKind::Rotation, s.flip_screen),
+            MotorProtocol => {
+                DisplayValue::number(ValueKind::MotorProtocol, s.motor_protocol as i32)
+            }
             BatterySource => {
                 DisplayValue::number(ValueKind::BatterySource, s.battery_source as i32)
             }
@@ -370,18 +373,15 @@ impl Presenter<'_> {
         let s = &self.model.preferences.settings;
         DashboardData {
             speed_tenths: (self.distance(t.speed as u32) / 10) as i32,
-            speed_available: t.electric_fresh(self.now),
-            classic_speed_fill: if t.electric_fresh(self.now) {
+            speed_available: t.speed_fresh(self.now),
+            classic_speed_fill: if t.speed_fresh(self.now) {
                 (t.speed as u32 / 75).min(100) as i32
             } else {
                 0
             },
             power: DisplayValue {
                 available: t.electric_fresh(self.now),
-                ..DisplayValue::number(
-                    ValueKind::Power,
-                    (t.voltage as i64 * t.current as i64 / 10000) as i32,
-                )
+                ..DisplayValue::number(ValueKind::Power, t.power_watts(self.now).unwrap_or(0))
             },
             voltage: self.voltage(),
             battery: self.battery(),
@@ -434,6 +434,102 @@ impl Presenter<'_> {
             error_command: ((error >> 8) & 255) as i32,
             error_subcommand: ((error >> 16) & 255) as i32,
         }
+    }
+    fn battery_rows(&self) -> Vec<BatteryRow> {
+        let info = &self.bike.battery_info;
+        let measurements = info
+            .measurements
+            .as_ref()
+            .filter(|sample| sample.fresh(self.now, 10 * 128))
+            .map(|sample| &sample.value);
+        let cells = info
+            .cells
+            .as_ref()
+            .filter(|sample| sample.fresh(self.now, 15 * 128));
+        let mut rows = Vec::with_capacity(info.row_count());
+        let row = |field, value: Option<i32>| BatteryRow {
+            field,
+            value: value.unwrap_or(0),
+            available: value.is_some(),
+            ..BatteryRow::default()
+        };
+        if info.capabilities.measurements {
+            rows.push(row(
+                BatteryField::Voltage,
+                measurements.and_then(|m| m.voltage_uv.map(|uv| (uv / 1000) as i32)),
+            ));
+            rows.push(row(
+                BatteryField::Charge,
+                measurements.and_then(|m| m.relative_percent.map(i32::from)),
+            ));
+            rows.push(row(
+                BatteryField::Current,
+                measurements.and_then(|m| m.current_ma),
+            ));
+            rows.push(row(
+                BatteryField::Temperature,
+                measurements.and_then(|m| m.temperature_tenths_c.map(i32::from)),
+            ));
+            rows.push(row(
+                BatteryField::RemainingCapacity,
+                measurements.and_then(|m| m.remaining_mah.map(|value| value as i32)),
+            ));
+            rows.push(row(
+                BatteryField::FullCapacity,
+                measurements.and_then(|m| m.full_mah.map(|value| value as i32)),
+            ));
+            rows.push(row(
+                BatteryField::AbsoluteCharge,
+                measurements.and_then(|m| m.absolute_percent.map(i32::from)),
+            ));
+            rows.push(row(
+                BatteryField::Cycles,
+                measurements.and_then(|m| m.cycles.map(i32::from)),
+            ));
+        } else {
+            let voltage = self.voltage();
+            let battery = self.battery();
+            rows.push(row(
+                BatteryField::Voltage,
+                voltage
+                    .available
+                    .then_some(voltage.whole * 1000 + voltage.fraction * 100),
+            ));
+            rows.push(row(
+                BatteryField::Charge,
+                battery.available.then_some(battery.whole),
+            ));
+        }
+        if info.capabilities.cells {
+            rows.push(row(
+                BatteryField::CellCount,
+                cells.map(|s| s.value.count as i32),
+            ));
+            // Keep stale rows in place, but blank their values until refreshed.
+            for index in 0..info.cells.map_or(0, |s| s.value.count as usize) {
+                rows.push(BatteryRow {
+                    index: index as i32 + 1,
+                    ..row(
+                        BatteryField::Cell,
+                        cells.map(|s| s.value.millivolts[index] as i32),
+                    )
+                });
+            }
+        }
+        if info.capabilities.versions {
+            for (field, text) in [
+                (BatteryField::Software, info.software.as_ref()),
+                (BatteryField::Hardware, info.hardware.as_ref()),
+            ] {
+                rows.push(BatteryRow {
+                    field,
+                    available: text.is_some(),
+                    text: text.map_or("", |v| v.text()).into(),
+                    ..BatteryRow::default()
+                });
+            }
+        }
+        rows
     }
     fn diagnostics(&self) -> DiagnosticsData {
         DiagnosticsData {
@@ -501,6 +597,11 @@ impl UserInterface {
                 Self::update_model(&self.menu_items, p.menu_entries());
             }
             View::Information => {
+                if model.navigation.info_page == Some(Item::BatteryInfo) {
+                    Self::update_model(&self.battery_rows, p.battery_rows());
+                    c.set_battery_pages(bike.battery_info.page_count() as i32);
+                    c.set_battery_page(model.navigation.battery_page as i32);
+                }
                 c.set_information_item(
                     model
                         .navigation

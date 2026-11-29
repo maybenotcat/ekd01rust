@@ -2,8 +2,8 @@ use super::data::Item;
 use crate::{
     input::ButtonEvents,
     motor::{
-        settings::{BlockId, Draft, Parameter},
-        transfer::{AdvancedView, TransferStatus},
+        bafang_can::settings::{BlockId, Draft, Parameter},
+        bafang_can::transfer::{AdvancedView, TransferStatus},
     },
     preferences::Preferences,
     protocol::wheel_circumference,
@@ -123,6 +123,7 @@ pub struct Navigation {
     pub confirm_reset: bool,
     pub info_page: Option<Item>,
     pub error_page: usize,
+    pub battery_page: usize,
     combo_started: Option<u32>,
     combo_fired: bool,
     repeated: u8,
@@ -136,6 +137,9 @@ pub struct BasicDraft {
     pub dirty: bool,
 }
 pub struct UiModel {
+    pub battery_pages: usize,
+    pub walk: bool,
+    pub motor_protocol: crate::motor::mode::MotorProtocol,
     pub preferences: Preferences,
     pub navigation: Navigation,
     pub basic: BasicDraft,
@@ -152,8 +156,12 @@ pub struct UiModel {
     input_flipped: bool,
 }
 impl UiModel {
-    pub fn new(preferences: Preferences) -> Self {
+    pub fn new(mut preferences: Preferences) -> Self {
+        preferences.settings.motor_protocol = preferences.settings.motor_protocol.for_hardware();
         Self {
+            battery_pages: 1,
+            motor_protocol: preferences.settings.motor_protocol,
+            walk: false,
             input_flipped: preferences.settings.flip_screen,
             preferences,
             navigation: Navigation::default(),
@@ -170,11 +178,43 @@ impl UiModel {
             motor_online: false,
         }
     }
+    pub fn uart_mode(&self) -> bool {
+        self.motor_protocol != crate::motor::mode::MotorProtocol::BafangCan
+    }
+    fn page_items(&self) -> &'static [Item] {
+        if self.navigation.page == Page::Display
+            && crate::hardware::HARDWARE == crate::hardware::Hardware::Uart
+        {
+            &[
+                Item::Units,
+                Item::Brightness,
+                Item::Theme,
+                Item::FlipScreen,
+                Item::BatterySource,
+                Item::MotorProtocol,
+                Item::AutoOff,
+                Item::Trip,
+                Item::Hour,
+                Item::Minute,
+                Item::Language,
+                Item::Service,
+                Item::Back,
+            ]
+        } else if self.navigation.page == Page::Motor && self.uart_mode() {
+            if self.motor_protocol == crate::motor::mode::MotorProtocol::BafangUart {
+                &[Item::Levels, Item::Limit, Item::Wheel, Item::Back]
+            } else {
+                &[Item::Limit, Item::Wheel, Item::Back]
+            }
+        } else {
+            self.navigation.page.items()
+        }
+    }
     pub fn count(&self) -> usize {
         if self.navigation.page.parameter().is_some() {
             self.preferences.settings.levels as usize + 1
         } else {
-            self.navigation.page.items().len()
+            self.page_items().len()
         }
     }
     pub fn item(&self, row: usize) -> Item {
@@ -185,12 +225,7 @@ impl UiModel {
                 Item::Back
             }
         } else {
-            self.navigation
-                .page
-                .items()
-                .get(row)
-                .copied()
-                .unwrap_or(Item::Back)
+            self.page_items().get(row).copied().unwrap_or(Item::Back)
         }
     }
     pub fn enter(&mut self, page: Page) {
@@ -253,6 +288,7 @@ impl UiModel {
     }
     fn edit(&mut self, item: Item, direction: i32) -> Actions {
         use Item::*;
+        let uart = self.uart_mode();
         let settings = &mut self.preferences.settings;
         let mut actions = Actions::REDRAW;
         match item {
@@ -270,6 +306,7 @@ impl UiModel {
                 settings.language =
                     crate::localization::Language::next(settings.language, direction)
             }
+            MotorProtocol => settings.motor_protocol = settings.motor_protocol.next(),
             Theme => settings.theme.toggle(),
             FlipScreen => settings.flip_screen = !settings.flip_screen,
             BatterySource => settings.battery_source = settings.battery_source.next(direction),
@@ -308,8 +345,16 @@ impl UiModel {
                 self.basic.limit_x10 = Self::adjust(
                     self.basic.limit_x10 as u32,
                     direction,
-                    (LIMIT_MIN_X100 / 10) as u32,
-                    (LIMIT_MAX_X100 / 10) as u32,
+                    if uart {
+                        100
+                    } else {
+                        (LIMIT_MIN_X100 / 10) as u32
+                    },
+                    if uart {
+                        600
+                    } else {
+                        (LIMIT_MAX_X100 / 10) as u32
+                    },
                     10,
                 ) as u16;
                 self.basic.valid |= 1;
@@ -320,9 +365,9 @@ impl UiModel {
                 self.basic.wheel = Self::adjust(
                     self.basic.wheel as u32,
                     direction,
-                    WHEEL_MIN_X10 as u32,
-                    WHEEL_MAX_X10 as u32,
-                    5,
+                    if uart { 50 } else { WHEEL_MIN_X10 as u32 },
+                    if uart { 350 } else { WHEEL_MAX_X10 as u32 },
+                    if uart { 10 } else { 5 },
                 ) as u16;
                 self.basic.circumference = wheel_circumference(self.basic.wheel).unwrap_or(0);
                 self.basic.valid |= 6;
@@ -377,6 +422,11 @@ impl UiModel {
         let mut actions = Actions::REDRAW;
         if matches!(item, Limit | Wheel | Circumference) && self.basic.dirty {
             actions |= Actions::MOTOR_APPLY;
+            if self.uart_mode() {
+                self.preferences.settings.uart_wheel_x10 = self.basic.wheel;
+                self.preferences.settings.uart_speed_limit = (self.basic.limit_x10 / 10) as u8;
+                actions |= Actions::SAVE;
+            }
         }
         if LEVEL_ITEMS.contains(&item) && self.draft_mut().dirty {
             actions |= if self.navigation.page == Page::Start {
@@ -387,7 +437,8 @@ impl UiModel {
         }
         if matches!(
             item,
-            Brightness
+            MotorProtocol
+                | Brightness
                 | Units
                 | Bluetooth
                 | Language
@@ -418,7 +469,9 @@ impl UiModel {
                 FactoryReset => {
                     let mut preferences = self.preferences;
                     preferences.factory_reset();
+                    let active_protocol = self.motor_protocol;
                     *self = Self::new(preferences);
+                    self.motor_protocol = active_protocol;
                     self.navigation.view = View::Menu;
                     actions |= Actions::RESET_SETTINGS
                         | Actions::BRIGHTNESS
@@ -481,6 +534,9 @@ impl UiModel {
             ServiceDistance | Odometer => {}
             Diagnostics => self.navigation.view = View::Diagnostics,
             BatteryInfo | CtrlInfo | DisplayInfo | TorqueInfo | Errors | Sensitivity | About => {
+                if item == BatteryInfo {
+                    self.navigation.battery_page = 0;
+                }
                 self.navigation.info_page = Some(item);
                 self.navigation.view = View::Information;
             }
@@ -493,7 +549,10 @@ impl UiModel {
                     self.draft_mut().valid
                 };
                 if !motor_value
-                    || loaded && !self.motor_busy && self.motor_online && self.assist == 0
+                    || loaded
+                        && !self.motor_busy
+                        && (self.motor_online || self.uart_mode())
+                        && self.assist == 0
                 {
                     self.navigation.editing = true;
                 }
@@ -518,6 +577,10 @@ impl UiModel {
         self.navigation.repeated &= !keys.released;
         if keys.long & 4 != 0 {
             return Actions::SHUTDOWN | Actions::REDRAW;
+        }
+        if self.walk && (keys.held & 3 != 2 || self.navigation.view == View::Menu) {
+            self.walk = false;
+            return Actions::CONTROLS | Actions::REDRAW;
         }
         let pair = keys.held & 3;
         if pair == 3 {
@@ -553,6 +616,19 @@ impl UiModel {
             return Actions::empty();
         }
         if matches!(self.navigation.view, View::Information | View::Diagnostics) {
+            if self.navigation.info_page == Some(Item::BatteryInfo)
+                && self.navigation.view == View::Information
+            {
+                self.navigation.repeated |= (keys.pressed | keys.repeat) & 3;
+                let movement = (keys.pressed | keys.short | keys.repeat) & 3;
+                if movement != 0 {
+                    let pages = self.battery_pages.max(1);
+                    self.navigation.battery_page = (self.navigation.battery_page
+                        + if movement & 1 != 0 { pages - 1 } else { 1 })
+                        % pages;
+                    return Actions::REDRAW;
+                }
+            }
             if self.navigation.info_page == Some(Item::Errors)
                 && self.navigation.view == View::Information
             {
@@ -606,7 +682,18 @@ impl UiModel {
             return actions;
         }
         let mut actions = Actions::empty();
-        if keys.short & 1 != 0 && self.assist < self.preferences.settings.levels {
+        if self.uart_mode() && keys.long & 2 != 0 && keys.held & 3 == 2 {
+            self.walk = true;
+            actions |= Actions::CONTROLS;
+        }
+        if keys.short & 1 != 0
+            && self.assist
+                < if self.motor_protocol == crate::motor::mode::MotorProtocol::TongshengUart {
+                    5
+                } else {
+                    self.preferences.settings.levels
+                }
+        {
             self.assist += 1;
             actions |= Actions::CONTROLS | Actions::REDRAW;
         }

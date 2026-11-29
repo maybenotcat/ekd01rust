@@ -2,6 +2,10 @@
 extern crate alloc;
 #[cfg(test)]
 mod catalogs;
+#[path = "../../src/hardware.rs"]
+pub mod hardware;
+#[cfg(test)]
+mod hardware_profiles;
 #[cfg(test)]
 #[allow(dead_code)]
 #[path = "../../build-support/localization.rs"]
@@ -10,6 +14,12 @@ mod locale_registry;
 pub mod localization;
 #[cfg(test)]
 mod rotated_input;
+#[cfg(test)]
+mod stock_keypad;
+#[cfg(test)]
+mod tongsheng_regression;
+mod uart_completion;
+mod battery_menu;
 
 #[test]
 fn screen_rotation_menu_saves_both_orientations_and_reset_restores_default() {
@@ -180,6 +190,19 @@ mod motor_regression;
 mod odometer_regression;
 pub mod ui;
 pub mod soc {
+    pub mod battery_voltage {
+        pub struct BatteryVoltage;
+        impl BatteryVoltage {
+            pub fn initialize(_: u32) -> Self {
+                Self
+            }
+            pub fn service(&mut self, _: u32) {}
+            pub fn voltage(&self, _: u32) -> Option<u16> {
+                Some(520)
+            }
+            pub fn stop(&mut self) {}
+        }
+    }
     pub mod bridge_uart {
         use std::{cell::RefCell, collections::VecDeque};
         #[derive(Default)]
@@ -211,12 +234,21 @@ pub mod soc {
                     .extend(&bytes[..length])
             });
         }
+        pub fn inject_bytes(bytes: &[u8]) {
+            WIRE.with(|wire| wire.borrow_mut().as_mut().unwrap().input.extend(bytes));
+        }
         pub fn output() -> Vec<Vec<u8>> {
             WIRE.with(|wire| wire.borrow().as_ref().unwrap().output.clone())
         }
         pub struct BridgeUart;
         impl BridgeUart {
             pub fn initialize() -> Self {
+                Self
+            }
+            pub fn initialize_tongsheng() -> Self {
+                Self
+            }
+            pub fn initialize_bafang() -> Self {
                 Self
             }
             pub fn receive(&mut self) -> Option<u8> {
@@ -709,9 +741,9 @@ mod checks {
     }
 
     fn complete_block_read(
-        transfer: &mut motor::transfer::BlockTransfer,
-        id: motor::settings::BlockId,
-        block: &motor::settings::ParameterBlock,
+        transfer: &mut motor::bafang_can::transfer::BlockTransfer,
+        id: motor::bafang_can::settings::BlockId,
+        block: &motor::bafang_can::settings::ParameterBlock,
         now: u32,
     ) {
         assert_eq!(transfer.pending().unwrap().id, 0x03110000 | id as u32);
@@ -735,8 +767,8 @@ mod checks {
     #[test]
     fn motor_blocks_write_stop_and_wait_and_verify_all_64_bytes() {
         use motor::{
-            settings::{BlockId, Parameter, ParameterBlock},
-            transfer::{BlockTransfer, TransferStatus},
+            bafang_can::settings::{BlockId, Parameter, ParameterBlock},
+            bafang_can::transfer::{BlockTransfer, TransferStatus},
         };
         for id in [BlockId::AssistLimits, BlockId::StartResponse] {
             let mut original = ParameterBlock::default();
@@ -783,8 +815,8 @@ mod checks {
     #[test]
     fn motor_transfer_ignores_bad_sequence_and_shutdown_retry_is_explicit() {
         use motor::{
-            settings::BlockId,
-            transfer::{BlockTransfer, TransferStatus},
+            bafang_can::settings::BlockId,
+            bafang_can::transfer::{BlockTransfer, TransferStatus},
         };
         let mut transfer = BlockTransfer::default();
         transfer.read(BlockId::AssistLimits, 0);

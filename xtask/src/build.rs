@@ -2,7 +2,7 @@
 use crate::Result;
 use std::{path::Path, process::Command};
 
-pub fn firmware(root: &Path, offline: bool) -> Result<()> {
+pub fn firmware(root: &Path, offline: bool, variant: &str) -> Result<()> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut command = Command::new(cargo);
     command.current_dir(root).args([
@@ -13,6 +13,13 @@ pub fn firmware(root: &Path, offline: bool) -> Result<()> {
         "ekd01rust",
         "--target",
         "armv5te-none-eabi",
+        "--no-default-features",
+        "--features",
+        if variant == "uart" {
+            "board-uart"
+        } else {
+            "board-can"
+        },
     ]);
     if offline {
         command.arg("--offline");

@@ -36,6 +36,11 @@ trouble-host = { version = "=0.8.0", default-features = false, features = ["peri
 littlefs_rust = { package = "littlefs2-rust", version = "=0.1.1", default-features = false }
 slint = { version = "=1.15.1", default-features = false, features = ["compat-1-2", "unsafe-single-threaded", "libm", "renderer-software"] }
 
+[features]
+default = ["board-can"]
+board-can = []
+board-uart = []
+
 [build-dependencies]
 slint-build = "=1.15.1"
 
