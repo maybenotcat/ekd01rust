@@ -141,6 +141,9 @@ impl Application {
                 model.lights,
                 model.preferences.settings.power_mode,
             );
+            if actions.contains(Actions::ASSIST_INTENT) {
+                self.motor.select_assist();
+            }
             self.motor.walk(model.walk);
         }
         if actions.contains(Actions::BRIGHTNESS) {
@@ -230,6 +233,9 @@ impl Application {
         }
     }
     fn synchronize(&mut self, now: u32) {
+        if let Some(assist) = self.motor.take_startup_assist() {
+            self.model.assist = assist;
+        }
         if let Some(view) = self.motor.bbs_view() {
             self.model.bbs.synchronize(view);
         }

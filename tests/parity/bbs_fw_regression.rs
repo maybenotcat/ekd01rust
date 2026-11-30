@@ -524,6 +524,8 @@ struct Peer {
     drop_save_ack: bool,
     reject_save: bool,
     error: u8,
+    assists: Vec<u8>,
+    drop_config: bool,
 }
 impl Peer {
     fn new() -> Self {
@@ -542,6 +544,8 @@ impl Peer {
             drop_save_ack: false,
             reject_save: false,
             error: 1,
+            assists: Vec::new(),
+            drop_config: false,
         }
     }
     fn checked(&mut self, mut data: Vec<u8>) {
@@ -594,6 +598,9 @@ impl Peer {
             match (packet[0], packet[1]) {
                 (1, 1) => self.checked(vec![1, 1, 1, 5, 99, 5, 1]),
                 (1, 3) => {
+                    if self.drop_config {
+                        continue;
+                    }
                     let mut data = vec![1, 3, 5, 154];
                     data.extend(self.config.bytes());
                     self.checked(data);
@@ -622,6 +629,7 @@ impl Peer {
                 (0x11, 0x24) => self.checked(vec![2, 8]), // 52.0 V
                 (0x11, 0x31) => self.rx.extend([0x31, 0x31]),
                 (0x11, 0x22) => self.checked(vec![0, 30]),
+                (0x16, 0x0b) => self.assists.push(packet[2]),
                 (0x16, _) => {}
                 _ => panic!("Unhandled request {:?}", packet),
             }
@@ -636,6 +644,124 @@ impl Peer {
         }
         panic!("Expected {:?}, got {:?}", state, self.client.view().state);
     }
+}
+
+#[test]
+fn startup_preserves_every_native_level_with_each_display_table() {
+    use crate::motor::client::MotorBackend;
+    let wire_levels = [0, 1, 11, 12, 13, 2, 21, 22, 23, 3];
+    for levels in [3, 5, 9] {
+        for native in 0..=9 {
+            let mut p = Peer::new();
+            p.client = crate::motor::bbs_fw::BbsFwClient::start(
+                0,
+                &crate::preferences::Settings {
+                    levels,
+                    ..Default::default()
+                },
+            );
+            p.config
+                .set(Parameter::global(Field::StartupLevel), native, 1);
+            p.until(State::Ready);
+            assert!(
+                p.assists.is_empty(),
+                "No assist command before configuration"
+            );
+            let display = p.client.take_startup_assist().unwrap();
+            assert!(display <= levels);
+            assert_eq!(display == 0, native == 0);
+            assert_eq!(p.client.take_startup_assist(), None);
+            // A lights-only update must retain the exact native startup level.
+            p.client.controls(levels, display, true, 0);
+            for _ in 0..400 {
+                p.tick();
+            }
+            assert!(!p.assists.is_empty());
+            assert!(
+                p.assists
+                    .iter()
+                    .all(|&value| value == wire_levels[native as usize])
+            );
+            p.client.request(Operation::Read, p.now);
+            p.until(State::Ready);
+            assert_eq!(p.client.take_startup_assist(), None);
+            p.assists.clear();
+            p.client.select_assist();
+            for _ in 0..300 {
+                p.tick();
+            }
+            let table: &[usize] = match levels {
+                3 => &[0, 3, 5, 9],
+                5 => &[0, 2, 4, 6, 8, 9],
+                _ => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+            };
+            assert!(!p.assists.is_empty());
+            assert!(
+                p.assists
+                    .iter()
+                    .all(|&value| value == wire_levels[table[display as usize]])
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_zero_selection_wins_over_late_startup_configuration() {
+    use crate::motor::client::MotorBackend;
+    let mut p = Peer::new();
+    p.config.set(Parameter::global(Field::StartupLevel), 7, 1);
+    p.client.controls(5, 0, false, 0);
+    p.client.select_assist();
+    p.until(State::Ready);
+    for _ in 0..300 {
+        p.tick();
+    }
+    assert_eq!(p.client.take_startup_assist(), None);
+    assert!(p.assists.iter().all(|&value| value == 0));
+}
+
+#[test]
+fn missing_startup_configuration_does_not_send_zero_but_stop_does() {
+    use crate::motor::client::MotorBackend;
+    let mut p = Peer::new();
+    p.drop_config = true;
+    for _ in 0..2000 {
+        p.tick();
+    }
+    assert!(p.assists.is_empty());
+    p.client.stop();
+    for _ in 0..200 {
+        p.tick();
+    }
+    assert_eq!(p.assists, [0]);
+    assert!(p.client.status().stopped);
+}
+
+#[test]
+#[cfg(feature = "board-uart")]
+fn dashboard_reports_explicit_assist_selection_even_at_zero() {
+    use crate::ui::model::{Actions, UiModel};
+    let mut prefs = crate::preferences::Preferences::default();
+    prefs.settings.motor_protocol = crate::motor::mode::MotorProtocol::BbsFw;
+    let mut model = UiModel::new(prefs);
+    let action = model.step(
+        ButtonEvents {
+            short: 2,
+            ..Default::default()
+        },
+        0,
+    );
+    assert_eq!(model.assist, 0);
+    assert!(action.contains(Actions::ASSIST_INTENT | Actions::CONTROLS));
+    let action = model.step(
+        ButtonEvents {
+            long: 1,
+            ..Default::default()
+        },
+        1,
+    );
+    assert!(action.contains(Actions::CONTROLS));
+    assert!(!action.contains(Actions::ASSIST_INTENT));
 }
 
 #[test]

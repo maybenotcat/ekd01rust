@@ -16,6 +16,12 @@ use crate::preferences::Settings;
 use alloc::boxed::Box;
 
 pub trait MotorBackend {
+    /// One-shot adoption of a backend's configured startup level by the UI.
+    fn take_startup_assist(&mut self) -> Option<u8> {
+        None
+    }
+    /// Explicit rider selection, including selecting the already displayed zero.
+    fn select_assist(&mut self) {}
     fn bbs_view(&self) -> Option<&BbsView> {
         None
     }
@@ -49,6 +55,12 @@ pub struct MotorClient {
     backend: Box<dyn MotorBackend>,
 }
 impl MotorClient {
+    pub fn take_startup_assist(&mut self) -> Option<u8> {
+        self.backend.take_startup_assist()
+    }
+    pub fn select_assist(&mut self) {
+        self.backend.select_assist();
+    }
     pub fn bbs_view(&self) -> Option<&BbsView> {
         self.backend.bbs_view()
     }

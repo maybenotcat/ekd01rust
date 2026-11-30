@@ -16,7 +16,7 @@ bitflags::bitflags! {
         const SHUTDOWN=16; const MOTOR_APPLY=32; const CLOCK=64; const RESET_SETTINGS=128;
         const BLUETOOTH=256; const ADV_READ=512; const ADV_APPLY=1024;
         const START_READ=2048; const START_APPLY=4096; const SAVE=8192;
-        const MOTOR_READ=16384;
+        const MOTOR_READ=16384; const ASSIST_INTENT=32768;
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -709,6 +709,9 @@ impl UiModel {
         if self.uart_mode() && keys.long & 2 != 0 && keys.held & 3 == 2 {
             self.walk = true;
             actions |= Actions::CONTROLS;
+        }
+        if self.motor_protocol == crate::motor::mode::MotorProtocol::BbsFw && keys.short & 3 != 0 {
+            actions |= Actions::ASSIST_INTENT | Actions::CONTROLS;
         }
         if keys.short & 1 != 0
             && self.assist

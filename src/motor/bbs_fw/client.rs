@@ -42,6 +42,9 @@ pub struct BbsFwClient {
     walk: bool,
     range_mode: RangeMode,
     assist_dirty: bool,
+    startup_pending: bool,
+    startup_assist: Option<u8>,
+    native_assist: u8,
     lights_dirty: bool,
     mode_dirty: bool,
     sport: bool,
@@ -82,6 +85,7 @@ impl BbsFwClient {
                 | crate::motor::battery_info::MeasurementFields::CURRENT,
         );
         DebugUart::log("[BBS] START; native UART3 1200; dedicated backend\n");
+        DebugUart::log("[BBS] STARTUP_SYNC; waiting for configured assist\n");
         Self {
             uart: BridgeUart::initialize_bafang(),
             transport: Transport::default(),
@@ -96,6 +100,9 @@ impl BbsFwClient {
             walk: false,
             range_mode: settings.bbs_range_mode,
             assist_dirty: true,
+            startup_pending: true,
+            startup_assist: None,
+            native_assist: 0,
             lights_dirty: true,
             mode_dirty: true,
             sport: settings.power_mode != 0,
@@ -213,6 +220,23 @@ impl BbsFwClient {
                     self.view.state = State::Unsupported;
                     self.need_config = false;
                     return;
+                }
+                if self.startup_pending {
+                    if let Some(level @ 0..=9) = config.get(Parameter::global(Field::StartupLevel))
+                    {
+                        self.native_assist = level as u8;
+                        // Nonzero motor assist must never be presented as off.
+                        // Keep the exact native level until a rider selects a step.
+                        let display = (u8::from(level != 0)..=self.status.levels)
+                            .min_by_key(|&step| {
+                                native_level(self.status.levels, step).abs_diff(level as u8)
+                            })
+                            .unwrap_or(0);
+                        self.status.assist = display;
+                        self.startup_assist = Some(display);
+                        self.startup_pending = false;
+                        DebugUart::hex("[BBS] STARTUP_NATIVE_ASSIST", level as u32);
+                    }
                 }
                 self.view.config = Some(config);
                 self.need_config = false;
@@ -410,6 +434,15 @@ impl BbsFwClient {
     }
 }
 impl MotorBackend for BbsFwClient {
+    fn take_startup_assist(&mut self) -> Option<u8> {
+        self.startup_assist.take()
+    }
+    fn select_assist(&mut self) {
+        self.startup_pending = false;
+        self.startup_assist = None;
+        self.native_assist = native_level(self.status.levels, self.status.assist);
+        self.assist_dirty = true;
+    }
     fn bbs_view(&self) -> Option<&View> {
         Some(&self.view)
     }
@@ -431,8 +464,13 @@ impl MotorBackend for BbsFwClient {
         } else {
             5
         };
-        self.assist_dirty |=
-            self.status.levels != levels || self.status.assist != assist.min(levels);
+        let changed = self.status.levels != levels || self.status.assist != assist.min(levels);
+        if changed {
+            self.startup_pending = false;
+            self.startup_assist = None;
+            self.native_assist = native_level(levels, assist.min(levels));
+        }
+        self.assist_dirty |= changed;
         self.lights_dirty |= self.status.lights != lights;
         self.mode_dirty |= self.sport != (power_mode != 0);
         self.status.levels = levels;
@@ -443,10 +481,15 @@ impl MotorBackend for BbsFwClient {
     fn walk(&mut self, enabled: bool) {
         if !self.status.stop_requested && self.walk != enabled {
             self.walk = enabled;
+            self.startup_pending = false;
+            self.startup_assist = None;
             self.assist_dirty = true;
         }
     }
     fn stop(&mut self) {
+        self.startup_pending = false;
+        self.startup_assist = None;
+        self.native_assist = 0;
         self.status.stop_requested = true;
         self.status.assist = 0;
         self.status.lights = false;
@@ -539,11 +582,11 @@ impl MotorBackend for BbsFwClient {
             self.assist_dirty = true;
             self.controls_due = now.wrapping_add(128);
         }
-        if self.assist_dirty {
+        if self.assist_dirty && !self.startup_pending {
             if self.begin(
                 Command::Assist {
-                    levels: self.status.levels,
-                    level: self.status.assist,
+                    levels: 9,
+                    level: self.native_assist,
                     walk: self.walk,
                 },
                 now,
@@ -600,4 +643,14 @@ impl MotorBackend for BbsFwClient {
             }
         }
     }
+}
+
+/// Display steps map to the controller's fixed native 0..9 levels.
+fn native_level(levels: u8, step: u8) -> u8 {
+    let table: &[u8] = match levels {
+        3 => &[0, 3, 5, 9],
+        9 => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        _ => &[0, 2, 4, 6, 8, 9],
+    };
+    table[(step as usize).min(table.len() - 1)]
 }
