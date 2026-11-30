@@ -111,8 +111,9 @@ impl Field {
             MaxCurrent => (
                 5,
                 match controller {
-                    1 => 33,
-                    2 => 30,
+                    // BBSHD allows the rider-tested 38 A configuration value.
+                    1 => 38,
+                    2 => 46,
                     3 => 20,
                     _ => 50,
                 },

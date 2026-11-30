@@ -79,8 +79,24 @@ fn latest_schema_offsets_match_packed_cfgstore_fields() {
         expected[offset..offset + width].copy_from_slice(&value.to_le_bytes()[..width]);
         assert_eq!(c.bytes(), expected);
     }
-    assert!(!c.set(Parameter::global(Field::MaxCurrent), 34, 1));
+    assert!(!c.set(Parameter::global(Field::MaxCurrent), 39, 1));
     assert!(!c.set(Parameter::level(Field::LevelCurrent, 2, 0), 50, 1));
+}
+
+#[test]
+fn current_limits_accept_the_configured_maximum_for_each_controller() {
+    let current = Parameter::global(Field::MaxCurrent);
+    for (controller, maximum) in [(1, 38), (2, 46), (3, 20)] {
+        let mut c = configuration(5);
+        assert_eq!(Field::MaxCurrent.bounds(controller), (5, maximum));
+        assert!(c.set(current, maximum, controller));
+        assert_eq!(c.get(current), Some(maximum));
+        assert!(c.valid(controller));
+        assert!(!c.set(current, maximum + 1, controller));
+        assert!(!c.set(current, 4, controller));
+        let decoded = Configuration::decode(c.version, c.bytes()).unwrap();
+        assert_eq!(decoded.get(current), Some(maximum));
+    }
 }
 
 #[test]
