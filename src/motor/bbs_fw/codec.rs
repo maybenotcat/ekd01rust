@@ -259,6 +259,12 @@ impl Default for Receiver {
     }
 }
 impl Receiver {
+    pub fn is_empty(&self) -> bool {
+        self.length == 0
+    }
+    pub fn is_event_frame(&self) -> bool {
+        self.length != 0 && matches!(self.bytes[0], 0xed | 0xee)
+    }
     pub fn reset(&mut self) {
         self.length = 0;
     }

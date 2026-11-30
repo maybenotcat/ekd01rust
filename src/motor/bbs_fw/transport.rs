@@ -18,6 +18,8 @@ pub struct Transport {
     receiver: Receiver,
     quiet_until: u32,
     last_rx: u32,
+    draining: bool,
+    abandoned: Option<Command>,
 }
 impl Default for Transport {
     fn default() -> Self {
@@ -26,6 +28,8 @@ impl Default for Transport {
             receiver: Receiver::default(),
             quiet_until: 0,
             last_rx: 0,
+            draining: false,
+            abandoned: None,
         }
     }
 }
@@ -40,7 +44,13 @@ impl Transport {
         if self.busy() || (now.wrapping_sub(self.quiet_until) as i32) < 0 {
             return false;
         }
-        self.receiver.reset();
+        // An unsolicited event may span the end of the TX guard. Its tail
+        // still precedes the next reply on the motor's single TX stream.
+        if !self.receiver.is_event_frame() || now.wrapping_sub(self.last_rx) > 20 {
+            self.receiver.reset();
+        }
+        self.draining = false;
+        self.abandoned = None;
         self.active = Some(Transaction {
             command,
             packet: command.packet(),
@@ -51,21 +61,49 @@ impl Transport {
         true
     }
     pub fn cancel(&mut self, now: u32) {
+        if let Some(active) = &self.active {
+            self.abandoned = (active.offset == active.packet.bytes().len()
+                && active.command.expects_reply())
+            .then_some(active.command);
+        }
         self.active = None;
-        self.receiver.reset();
+        // Retain framing of a late reply, including a partially received
+        // configuration. ED/EE bytes inside its payload are not log headers.
+        if self.abandoned.is_none() && !self.receiver.is_event_frame() {
+            self.receiver.reset();
+        }
+        self.draining = true;
         self.quiet_until = now.wrapping_add(40);
     }
     pub fn receive(&mut self, byte: u8, now: u32) -> Option<Outcome> {
-        if !self.busy() && (now.wrapping_sub(self.quiet_until) as i32) < 0 {
-            self.quiet_until = now.wrapping_add(20);
-            return None;
-        }
         if now.wrapping_sub(self.last_rx) > 20 {
             self.receiver.reset();
         }
         self.last_rx = now;
-        let command = self.command();
-        let received = self.receiver.push(byte, command)?;
+        let guarded = !self.busy() && (now.wrapping_sub(self.quiet_until) as i32) < 0;
+        let draining = guarded && self.draining;
+        let event = self.receiver.is_event_frame()
+            || (self.receiver.is_empty() && matches!(byte, 0xed | 0xee));
+        if guarded && !draining && !event {
+            return None;
+        }
+        let command = self
+            .command()
+            .or(if draining { self.abandoned } else { None });
+        let received = self.receiver.push(byte, command);
+        if draining && !event {
+            // Only late reply/noise bytes prolong recovery. Valid event traffic
+            // must not indefinitely postpone the next outgoing request.
+            let until = now.wrapping_add(20);
+            if until.wrapping_sub(self.quiet_until) as i32 > 0 {
+                self.quiet_until = until;
+            }
+            if matches!(received, Some(Received::Reply(_))) {
+                self.abandoned = None;
+            }
+            return None;
+        }
+        let received = received?;
         if matches!(received, Received::Reply(_)) {
             self.active = None;
             self.quiet_until = now.wrapping_add(2);
@@ -95,7 +133,9 @@ impl Transport {
                 active.offset = 0;
                 active.attempts += 1;
                 active.sent = now;
-                self.receiver.reset();
+                if !self.receiver.is_event_frame() || now.wrapping_sub(self.last_rx) > 20 {
+                    self.receiver.reset();
+                }
             } else {
                 let command = active.command;
                 self.cancel(now);

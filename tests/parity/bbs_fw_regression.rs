@@ -116,6 +116,243 @@ fn frames_follow_native_bbs_requests_and_checksums() {
 }
 
 #[test]
+fn event_stream_during_reply_guard_does_not_starve_requests() {
+    use crate::{
+        motor::bbs_fw::transport::{Outcome, Transport},
+        soc::bridge_uart as wire,
+    };
+    wire::reset();
+    let mut uart = wire::BridgeUart::initialize_bafang();
+    let mut transport = Transport::default();
+    assert!(transport.start(Command::Read(Query::LogEnabled), 100));
+    transport.service(&mut uart, 100);
+    for (i, byte) in [1, 2, 0, 3].into_iter().enumerate() {
+        transport.receive(byte, 101 + i as u32);
+    }
+    assert!(!transport.busy());
+    // A legitimate event starts inside the two-tick post-reply TX guard.
+    let mut events = 0;
+    for first in [105, 113, 121, 129] {
+        for (i, byte) in [0xed, 7, 0xff, 0xfe, 0xf1].into_iter().enumerate() {
+            if matches!(
+                transport.receive(byte, first + i as u32),
+                Some(Outcome::Received(Received::Event(_)))
+            ) {
+                events += 1;
+            }
+        }
+    }
+    assert_eq!(
+        (events, transport.start(Command::Read(Query::Current), 134)),
+        (4, true),
+        "Events must be delivered without indefinitely extending the TX guard"
+    );
+}
+
+#[test]
+fn event_stream_during_cancel_guard_allows_recovery() {
+    use crate::{
+        motor::bbs_fw::transport::{Outcome, Transport},
+        soc::bridge_uart as wire,
+    };
+    wire::reset();
+    let mut uart = wire::BridgeUart::initialize_bafang();
+    let mut transport = Transport::default();
+    assert!(transport.start(Command::Read(Query::Version), 100));
+    transport.service(&mut uart, 100);
+    transport.cancel(101);
+    let mut events = 0;
+    for first in [102, 110, 118, 126, 134] {
+        for (i, byte) in [0xed, 7, 0xff, 0xfe, 0xf1].into_iter().enumerate() {
+            if matches!(
+                transport.receive(byte, first + i as u32),
+                Some(Outcome::Received(Received::Event(_)))
+            ) {
+                events += 1;
+            }
+        }
+        if first == 102 {
+            assert!(transport.receive(0x99, 108).is_none());
+        }
+    }
+    assert_eq!(events, 5);
+    assert!(
+        !transport.start(Command::Read(Query::Current), 140),
+        "Noise must not shorten the cancellation guard"
+    );
+    assert!(
+        transport.start(Command::Read(Query::Current), 141),
+        "Continuous events must not prevent recovery"
+    );
+}
+
+#[test]
+fn partial_event_survives_starting_the_next_request() {
+    use crate::{
+        motor::bbs_fw::transport::{Outcome, Transport},
+        soc::bridge_uart as wire,
+    };
+    wire::reset();
+    let mut uart = wire::BridgeUart::initialize_bafang();
+    let mut transport = Transport::default();
+    assert!(transport.start(Command::Read(Query::Current), 100));
+    transport.service(&mut uart, 100);
+    transport.receive(20, 101);
+    assert!(matches!(
+        transport.receive(20, 102),
+        Some(Outcome::Received(Received::Reply(Reply::Current(1000))))
+    ));
+    assert!(transport.receive(0xed, 103).is_none());
+    assert!(transport.receive(7, 104).is_none());
+    assert!(transport.start(Command::Read(Query::Voltage), 104));
+    wire::advance();
+    transport.service(&mut uart, 104);
+    transport.receive(0xff, 105);
+    transport.receive(0xfe, 106);
+    assert!(
+        matches!(transport.receive(0xf1,107),Some(Outcome::Received(Received::Event(e))) if e.value==Some(-2))
+    );
+    assert!(
+        transport.busy(),
+        "An event must not complete the voltage request"
+    );
+    transport.receive(2, 108);
+    transport.receive(8, 109);
+    assert!(matches!(
+        transport.receive(10, 110),
+        Some(Outcome::Received(Received::Reply(Reply::Voltage(520))))
+    ));
+}
+
+#[test]
+fn cancelled_config_payload_is_drained_without_fake_log_events() {
+    use crate::{
+        motor::bbs_fw::transport::{Outcome, Transport},
+        soc::bridge_uart as wire,
+    };
+    wire::reset();
+    let mut uart = wire::BridgeUart::initialize_bafang();
+    let mut transport = Transport::default();
+    assert!(transport.start(Command::Read(Query::Config), 100));
+    transport.service(&mut uart, 100);
+    let mut payload = configuration(5).bytes().to_vec();
+    // Complete event-shaped sequences are still configuration bytes here.
+    payload[40..45].copy_from_slice(&[0xed, 7, 0xff, 0xfe, 0xf1]);
+    payload[80..83].copy_from_slice(&[0xee, 1, 0xef]);
+    let mut frame = vec![1, 3, 5, 154];
+    frame.extend(payload);
+    frame.push(sum(&frame));
+    for (i, byte) in frame[..20].iter().enumerate() {
+        assert!(transport.receive(*byte, 101 + i as u32).is_none());
+    }
+    transport.cancel(121);
+    for (i, byte) in frame.iter().enumerate().skip(20) {
+        assert!(
+            transport.receive(*byte, 101 + i as u32).is_none(),
+            "Late config bytes must not become replies/events"
+        );
+    }
+    let mut events = 0;
+    for (i, byte) in [0xee, 1, 0xef].into_iter().enumerate() {
+        if matches!(
+            transport.receive(byte, 260 + i as u32),
+            Some(Outcome::Received(Received::Event(_)))
+        ) {
+            events += 1;
+        }
+    }
+    assert_eq!(events, 1, "Events after the late reply must be accepted");
+    assert!(!transport.start(Command::Read(Query::Current), 278));
+    assert!(transport.start(Command::Read(Query::Current), 279));
+}
+
+#[test]
+fn malformed_event_does_not_consume_a_pending_reply() {
+    use crate::{
+        motor::bbs_fw::transport::{Outcome, Transport},
+        soc::bridge_uart as wire,
+    };
+    wire::reset();
+    let mut uart = wire::BridgeUart::initialize_bafang();
+    let mut transport = Transport::default();
+    assert!(transport.start(Command::Read(Query::Current), 100));
+    transport.service(&mut uart, 100);
+    transport.receive(0xee, 101);
+    transport.receive(1, 102);
+    assert!(matches!(
+        transport.receive(0, 103),
+        Some(Outcome::Received(Received::Invalid))
+    ));
+    assert!(transport.busy());
+    transport.receive(20, 104);
+    assert!(matches!(
+        transport.receive(20, 105),
+        Some(Outcome::Received(Received::Reply(Reply::Current(1000))))
+    ));
+}
+
+#[test]
+fn event_stream_during_control_tx_guard_is_delivered() {
+    use crate::{
+        motor::bbs_fw::transport::{Outcome, Transport},
+        soc::bridge_uart as wire,
+    };
+    wire::reset();
+    let mut uart = wire::BridgeUart::initialize_bafang();
+    let mut transport = Transport::default();
+    assert!(transport.start(Command::Lights(true), 100));
+    assert!(matches!(
+        transport.service(&mut uart, 100),
+        Some(Outcome::Sent(Command::Lights(true)))
+    ));
+    let mut events = 0;
+    for first in [101, 109] {
+        for (i, byte) in [0xee, 1, 0xef].into_iter().enumerate() {
+            if matches!(
+                transport.receive(byte, first + i as u32),
+                Some(Outcome::Received(Received::Event(_)))
+            ) {
+                events += 1;
+            }
+        }
+    }
+    assert_eq!(events, 2);
+    assert!(!transport.start(Command::Read(Query::Current), 112));
+    assert!(transport.start(Command::Read(Query::Current), 113));
+}
+
+#[test]
+fn read_retry_preserves_an_in_progress_log_event() {
+    use crate::{
+        motor::bbs_fw::transport::{Outcome, Transport},
+        soc::bridge_uart as wire,
+    };
+    wire::reset();
+    let mut uart = wire::BridgeUart::initialize_bafang();
+    let mut transport = Transport::default();
+    assert!(transport.start(Command::Read(Query::Current), 100));
+    transport.service(&mut uart, 100);
+    transport.receive(0xed, 162);
+    transport.receive(7, 163);
+    // The read retry becomes due while the unsolicited event is incomplete.
+    assert!(transport.service(&mut uart, 164).is_none());
+    wire::advance();
+    transport.service(&mut uart, 165);
+    transport.receive(0xff, 166);
+    transport.receive(0xfe, 167);
+    assert!(matches!(
+        transport.receive(0xf1, 168),
+        Some(Outcome::Received(Received::Event(_)))
+    ));
+    transport.receive(20, 169);
+    assert!(matches!(
+        transport.receive(20, 170),
+        Some(Outcome::Received(Received::Reply(Reply::Current(1000))))
+    ));
+    assert_eq!(wire::output().len(), 2);
+}
+
+#[test]
 fn config_payload_event_bytes_are_not_mistaken_for_log_frames() {
     let mut bytes = configuration(5).bytes().to_vec();
     bytes[20] = 0xee;
