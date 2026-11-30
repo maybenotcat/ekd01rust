@@ -21,6 +21,8 @@ mod tongsheng_regression;
 mod uart_completion;
 mod battery_menu;
 #[cfg(test)]
+mod ride_samples;
+#[cfg(test)]
 mod bbs_fw_regression;
 
 #[test]

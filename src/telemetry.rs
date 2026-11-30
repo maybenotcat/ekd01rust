@@ -9,6 +9,10 @@ pub struct Telemetry {
     /// Independent samples for UART protocols; CAN retains grouped timestamps.
     pub speed_tick: Option<u32>,
     pub battery_tick: Option<u32>,
+    pub range_tick: Option<u32>,
+    pub cadence_tick: Option<u32>,
+    pub motor_temperature_tick: Option<u32>,
+    pub controller_temperature_tick: Option<u32>,
     pub limit_tick: u32,
     pub trip_m: u32,
     pub travel_m: u32,
@@ -81,6 +85,8 @@ impl Telemetry {
                 self.battery = d[0];
                 self.cadence = d[3];
                 self.range = le(6);
+                self.range_tick = Some(now);
+                self.cadence_tick = Some(now);
                 self.ride_tick = now;
                 self.valid |= 1;
             }
@@ -90,6 +96,8 @@ impl Telemetry {
                 self.voltage = le(4);
                 self.controller_c = d[6] as i16 - 40;
                 self.motor_c = d[7] as i16 - 40;
+                self.motor_temperature_tick = Some(now);
+                self.controller_temperature_tick = Some(now);
                 self.electric_tick = now;
                 self.valid |= 2;
             }
@@ -119,6 +127,22 @@ impl Telemetry {
     }
     pub fn ride_fresh(&self, now: u32) -> bool {
         self.valid & 1 != 0 && now.wrapping_sub(self.ride_tick) < 640
+    }
+    pub fn range_fresh(&self, now: u32) -> bool {
+        self.range_tick
+            .is_some_and(|tick| now.wrapping_sub(tick) < 640)
+    }
+    pub fn cadence_fresh(&self, now: u32) -> bool {
+        self.cadence_tick
+            .is_some_and(|tick| now.wrapping_sub(tick) < 640)
+    }
+    pub fn motor_temperature_fresh(&self, now: u32) -> bool {
+        self.motor_temperature_tick
+            .is_some_and(|tick| now.wrapping_sub(tick) < 384)
+    }
+    pub fn controller_temperature_fresh(&self, now: u32) -> bool {
+        self.controller_temperature_tick
+            .is_some_and(|tick| now.wrapping_sub(tick) < 384)
     }
     pub fn electric_fresh(&self, now: u32) -> bool {
         self.valid & 2 != 0 && now.wrapping_sub(self.electric_tick) < 384

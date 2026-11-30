@@ -324,13 +324,11 @@ impl Presenter<'_> {
     fn ride_rows(&self) -> Vec<Statistic> {
         let t = &self.bike.telemetry;
         let range = self.distance(t.range as u32);
-        let ride = t.ride_fresh(self.now);
-        let electric = t.electric_fresh(self.now);
         [
             (StatisticKind::Trip, self.trip()),
             (
                 StatisticKind::Range,
-                if ride {
+                if t.range_fresh(self.now) {
                     DisplayValue::decimal(
                         ValueKind::DistanceTenths,
                         (range / 100) as i32,
@@ -343,7 +341,7 @@ impl Presenter<'_> {
             (
                 StatisticKind::Cadence,
                 DisplayValue {
-                    available: ride,
+                    available: t.cadence_fresh(self.now),
                     ..DisplayValue::number(ValueKind::Cadence, t.cadence as i32)
                 },
             ),
@@ -351,14 +349,14 @@ impl Presenter<'_> {
             (
                 StatisticKind::Motor,
                 DisplayValue {
-                    available: electric,
+                    available: t.motor_temperature_fresh(self.now),
                     ..DisplayValue::number(ValueKind::Temperature, t.motor_c as i32)
                 },
             ),
             (
                 StatisticKind::Controller,
                 DisplayValue {
-                    available: electric,
+                    available: t.controller_temperature_fresh(self.now),
                     ..DisplayValue::number(ValueKind::Temperature, t.controller_c as i32)
                 },
             ),
