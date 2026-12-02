@@ -4,6 +4,7 @@
 
 - Work in `ekd01rust`. Do not modify `ekd01free`, `ekd01oss` or reference firmware unless explicitly requested.
 - Keep documentation, comments and commit messages in English.
+- Do not modify README files unless the user explicitly requests it.
 - Write new host tools in Rust and keep them cross-platform.
 
 ## Firmware
