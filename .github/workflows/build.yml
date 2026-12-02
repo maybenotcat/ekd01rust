@@ -1,0 +1,59 @@
+name: Build firmware
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Firmware (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [can, uart]
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        # rustup reads the channel and components from rust-toolchain.toml.
+        run: rustup show active-toolchain
+
+      - name: Cache Cargo downloads
+        uses: actions/cache@v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Build and package firmware
+        run: cargo xtask build --variant ${{ matrix.variant }}
+
+      - name: Upload flash kit
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: ekd01-${{ matrix.variant }}-${{ github.sha }}
+          path: target/flash-kit-${{ matrix.variant }}/
+          if-no-files-found: error
+          retention-days: 14
