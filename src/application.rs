@@ -1,3 +1,5 @@
+mod remote;
+
 use crate::{
     bluetooth::{
         state::{BluetoothControl, BluetoothState},
@@ -40,6 +42,8 @@ enum MotorRead {
 pub struct Application {
     _outputs: ekd01_board::outputs::BoardOutputs,
     flash: FlashBus,
+    update: crate::update::DisplayUpdate,
+    remote_reboot: Option<u32>,
     pmu: Pmu,
     rtc: Rtc,
     backlight: Backlight,
@@ -59,6 +63,14 @@ pub struct Application {
     save_pending: bool,
     sequence: u16,
     pending_motor_read: Option<MotorRead>,
+    remote_walk: Option<(u32, u32)>,
+    remote_shutdown: Option<u32>,
+    remote_radio_off: Option<u32>,
+    remote_battery: Option<(u32, u32)>,
+    settings_revision: crate::bluetooth::settings::Revision,
+    bonds: crate::bluetooth::bonds::BondOwner,
+    can_settings: crate::bluetooth::motor::bafang_can::CanSettings,
+    bbs_settings: crate::bluetooth::motor::bbs_fw::BbsSettings,
 }
 impl Application {
     pub async fn initialize(spawner: Spawner) -> Self {
@@ -67,7 +79,11 @@ impl Application {
         let jedec = flash.jedec;
         let available = flash.available();
         let bus: FlashBus = Rc::new(RefCell::new(flash));
-        let mut settings = SettingsManager::new(SettingsStore::new(bus.clone()));
+        let store = SettingsStore::new(bus.clone());
+        let bonds = Rc::new(RefCell::new(crate::bluetooth::bonds::BondRepository::new(
+            store.clone(),
+        )));
+        let mut settings = SettingsManager::new(store.clone());
         let mut preferences = settings.load();
         preferences.settings.motor_protocol = preferences.settings.motor_protocol.for_hardware();
         let model = UiModel::new(preferences);
@@ -90,9 +106,11 @@ impl Application {
             model.preferences.settings.power_mode,
         );
         BluetoothControl::set_enabled(model.preferences.settings.bluetooth);
-        spawner.spawn(bluetooth_task(bus.clone()).unwrap());
+        spawner.spawn(bluetooth_task(bus.clone(), bonds.clone()).unwrap());
         DebugUart::log("[UI] APPLICATION_READY\n");
         Self {
+            update: crate::update::DisplayUpdate::new(bus.clone(), store),
+            remote_reboot: None,
             _outputs: outputs,
             flash: bus,
             pmu,
@@ -118,9 +136,19 @@ impl Application {
             save_pending: false,
             sequence: 0,
             pending_motor_read: None,
+            remote_walk: None,
+            remote_shutdown: None,
+            remote_radio_off: None,
+            remote_battery: None,
+            settings_revision: crate::bluetooth::settings::Revision::new(preferences.settings),
+            bonds,
+            can_settings: crate::bluetooth::motor::bafang_can::CanSettings::default(),
+            bbs_settings: crate::bluetooth::motor::bbs_fw::BbsSettings::default(),
         }
     }
     fn shutdown(&mut self, now: u32, wait_release: bool) {
+        self.remote_walk = None;
+        self.remote_shutdown = None;
         BluetoothControl::set_enabled(false);
         self.power.request(now, wait_release);
         self.motor.stop();
@@ -133,6 +161,55 @@ impl Application {
         self.ui.component.set_status_code(code);
     }
     fn actions(&mut self, actions: Actions, now: u32) {
+        if actions.contains(Actions::UPDATE_OPEN) {
+            crate::bluetooth::pairing::PairingControl::close();
+            self.model.clients.open = false;
+            self.model.update.show(self.update.local_status());
+        }
+        if actions.contains(Actions::UPDATE_CANCEL) {
+            let failed = self.update.cancel_local().is_err();
+            let mut status = self.update.local_status();
+            status.failed |= failed;
+            self.model.update.refresh(status);
+        }
+        let remote_walk = self.remote_walk.is_some();
+        if actions.contains(Actions::CLIENTS_OPEN) {
+            crate::bluetooth::pairing::PairingControl::close();
+            let list = self
+                .bonds
+                .borrow_mut()
+                .public_snapshot()
+                .ok()
+                .and_then(|bytes| ekd01_app_protocol::bonds::ClientList::decode(&bytes));
+            self.model.clients.show(list);
+        }
+        if actions.contains(Actions::CLIENT_REVOKE) {
+            if let Some((generation, client)) = self.model.clients.target() {
+                let result =
+                    self.bonds
+                        .borrow_mut()
+                        .revoke(generation, client.kind, client.address);
+                if result.is_ok()
+                    && crate::bluetooth::rpc::peer() == Some((client.kind, client.address))
+                {
+                    crate::bluetooth::rpc::deny_requests();
+                }
+                let list = self
+                    .bonds
+                    .borrow_mut()
+                    .public_snapshot()
+                    .ok()
+                    .and_then(|bytes| ekd01_app_protocol::bonds::ClientList::decode(&bytes));
+                self.model.clients.refresh(list);
+                self.model.clients.failed = result.is_err();
+            }
+        }
+        if actions.contains(Actions::PAIR_DEVICE) {
+            self.model.preferences.settings.bluetooth = true;
+            self.save_pending = true;
+            crate::bluetooth::pairing::PairingControl::open(now);
+            BluetoothControl::set_enabled(true);
+        }
         let model = &mut self.model;
         if actions.contains(Actions::CONTROLS) {
             self.motor.controls(
@@ -144,7 +221,7 @@ impl Application {
             if actions.contains(Actions::ASSIST_INTENT) {
                 self.motor.select_assist();
             }
-            self.motor.walk(model.walk);
+            self.motor.walk(model.walk || remote_walk);
         }
         if actions.contains(Actions::BRIGHTNESS) {
             self.backlight
@@ -215,6 +292,19 @@ impl Application {
         }
         self.model.motor_busy = self.pending_motor_read.is_some() || self.motor.busy();
     }
+    fn service_remote(&mut self, now: u32) {
+        self.service_remote_timers(now);
+        for _ in 0..2 {
+            let Some(request) = crate::bluetooth::rpc::next_request() else {
+                break;
+            };
+            if !crate::bluetooth::rpc::current(request.session) {
+                continue;
+            }
+            let reply = crate::remote::dispatch(self, &request, now);
+            crate::bluetooth::rpc::reply(&request, reply.status, &reply.payload);
+        }
+    }
     fn service_motor_read(&mut self, now: u32) {
         // Page changes may happen during post-write verification. Defer reads
         // until that transaction finishes instead of replacing or interleaving it.
@@ -233,6 +323,20 @@ impl Application {
         }
     }
     fn synchronize(&mut self, now: u32) {
+        if self.model.clients.open && self.model.clients.list.is_some() {
+            let current = self.bonds.borrow_mut().generation().ok();
+            let shown = self.model.clients.list.as_ref().map(|list| list.generation);
+            if current != shown {
+                let list = self
+                    .bonds
+                    .borrow_mut()
+                    .public_snapshot()
+                    .ok()
+                    .and_then(|bytes| ekd01_app_protocol::bonds::ClientList::decode(&bytes));
+                self.model.clients.refresh(list);
+                self.next_render = now;
+            }
+        }
         if let Some(assist) = self.motor.take_startup_assist() {
             self.model.assist = assist;
         }
@@ -282,6 +386,9 @@ impl Application {
         if telemetry.speed_fresh(now) && telemetry.speed != 0 {
             self.last_activity = now;
         }
+        if crate::bluetooth::rom_dump::active() {
+            self.last_activity = now;
+        }
         if self.power.state == PowerState::Running
             && self.model.preferences.settings.auto_off_minutes != 0
             && now.wrapping_sub(self.last_activity)
@@ -291,15 +398,25 @@ impl Application {
         }
     }
     fn save(&mut self) -> bool {
-        let result = self.settings.save(&self.model.preferences);
-        self.model.save_error = result.is_err();
-        self.distance_checkpoint
-            .finished(Timer::now(), &self.model.preferences, result.is_ok());
+        Self::persist_model(
+            &mut self.settings,
+            &mut self.distance_checkpoint,
+            &mut self.model,
+        )
+    }
+    fn persist_model(
+        settings: &mut SettingsManager,
+        checkpoint: &mut DistanceCheckpoint,
+        model: &mut UiModel,
+    ) -> bool {
+        let result = settings.save(&model.preferences);
+        model.save_error = result.is_err();
+        checkpoint.finished(Timer::now(), &model.preferences, result.is_ok());
         if let Err(error) = result {
             use core::fmt::Write;
             let _ = writeln!(DebugUart, "[SETTINGS] SAVE_FAILED: {error:?}");
         }
-        !self.model.save_error
+        !model.save_error
     }
     fn complete_shutdown(&mut self, now: u32) {
         if !self.power.links_ready(
@@ -357,13 +474,18 @@ impl Application {
                 self.model.bbs.delivered(result);
             }
             self.motor.battery_monitor(
-                self.model.navigation.view == crate::ui::model::View::Information
-                    && self.model.navigation.info_page == Some(crate::ui::data::Item::BatteryInfo),
+                (self.model.navigation.view == crate::ui::model::View::Information
+                    && self.model.navigation.info_page == Some(crate::ui::data::Item::BatteryInfo))
+                    || self.remote_battery.is_some_and(|(session, deadline)| {
+                        crate::bluetooth::rpc::current(session)
+                            && (now.wrapping_sub(deadline) as i32) < 0
+                    }),
                 now,
             );
             self.motor.service(now, |code| self.buttons.mcu(code, now));
             self.service_motor_read(now);
             self.synchronize(now);
+            self.service_remote(now);
             if first_service {
                 DebugUart::log("[BIKE] FIRST_SERVICE_EXIT\n");
                 first_service = false;
@@ -381,7 +503,19 @@ impl Application {
                     self.power_status(StatusCode::PoweringOff);
                 }
                 let action = if self.power.state == PowerState::Running {
-                    self.model.step_physical(keys, now)
+                    if crate::bluetooth::pairing::PairingControl::enabled(now) && keys.long & 4 == 0
+                    {
+                        if keys.short & 4 != 0 {
+                            crate::bluetooth::pairing::PairingControl::close();
+                        }
+                        if transitions != 0 {
+                            Actions::REDRAW
+                        } else {
+                            Actions::empty()
+                        }
+                    } else {
+                        self.model.step_physical(keys, now)
+                    }
                 } else {
                     Actions::empty()
                 };
@@ -443,6 +577,6 @@ impl Application {
 }
 
 #[embassy_executor::task]
-async fn bluetooth_task(bus: FlashBus) {
-    crate::bluetooth::service::run(bus).await;
+async fn bluetooth_task(bus: FlashBus, bonds: crate::bluetooth::bonds::BondOwner) {
+    crate::bluetooth::service::run(bus, bonds).await;
 }

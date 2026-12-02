@@ -46,6 +46,39 @@ fn boot_image(original: &[u8], mut payload: Vec<u8>) -> Result<Vec<u8>> {
 fn sha256(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
+
+fn ota_package(image: &[u8]) -> Result<Vec<u8>> {
+    use ekd01_app_protocol::update::{
+        Hardware, IMAGE_DESCRIPTOR_BYTES, IMAGE_DESCRIPTOR_OFFSET, Manifest,
+    };
+    let descriptor = image
+        .get(IMAGE_DESCRIPTOR_OFFSET..IMAGE_DESCRIPTOR_OFFSET + IMAGE_DESCRIPTOR_BYTES)
+        .ok_or("Missing OTA application descriptor")?;
+    let hardware = match descriptor[5] {
+        0 => Hardware::Can,
+        1 => Hardware::Uart,
+        _ => return Err("Invalid OTA hardware descriptor".into()),
+    };
+    let manifest = Manifest {
+        hardware,
+        image_bytes: u32::try_from(image.len()).map_err(|_| "Oversized OTA image")?,
+        build_id: descriptor[8..16].try_into().unwrap(),
+        sha256: Sha256::digest(image).into(),
+    };
+    manifest
+        .validate_descriptor(descriptor)
+        .map_err(|e| format!("OTA descriptor: {e:?}"))?;
+    let size = layout::validate_application(image).map_err(|e| format!("OTA GFH: {e:?}"))?;
+    if size as usize != image.len() {
+        return Err("OTA GFH length mismatch".into());
+    }
+    let mut package = manifest
+        .encode()
+        .map_err(|e| format!("OTA envelope: {e:?}"))?
+        .to_vec();
+    package.extend_from_slice(image);
+    Ok(package)
+}
 fn json_file(path: &Path) -> Result<Value> {
     let data = read(path)?;
     let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data);
@@ -204,6 +237,7 @@ pub fn pack(
     validate_originals(&originals)?;
     // Validate all inputs before creating or overwriting any output files.
     let main = image(read(&originals.join("main-gfh.bin"))?, elf::payload(elf)?)?;
+    let ota = ota_package(&main)?;
     let configuration = scatter(&read(&originals.join(SCATTER))?)?;
     let loader = boot_image(
         &read(&originals.join(LOADERS[0]))?,
@@ -245,6 +279,7 @@ pub fn pack(
     }
     for (name, data) in [
         (IMAGE, main.as_slice()),
+        ("EKD01RUST.ota", ota.as_slice()),
         (SCATTER, configuration.as_slice()),
         ("image.json", info.as_slice()),
         (BOOT_IMAGE, loader.as_slice()),

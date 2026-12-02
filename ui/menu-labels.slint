@@ -3,6 +3,8 @@ import { MenuItem, MenuPage } from "types.slint";
 export global MenuText {
     // Group labels by settings domain instead of one deeply nested chain.
     public pure function label(item: MenuItem) -> string {
+        if (item == MenuItem.firmware-update) { return @tr("Firmware update"); }
+        if (item == MenuItem.paired-clients) { return @tr("Paired clients"); }
         if (item == MenuItem.bbs-settings) { return "BBS-FW"; }
         if (item == MenuItem.motor-protocol) { return @tr("Motor protocol (restart)"); }
         if (item == MenuItem.battery-source) { return @tr("Battery gauge"); }
@@ -15,7 +17,8 @@ export global MenuText {
             item == MenuItem.factory-reset ||
             item == MenuItem.exit ||
             item == MenuItem.back ||
-            item == MenuItem.bluetooth
+            item == MenuItem.bluetooth ||
+            item == MenuItem.pair-device
         ) {
             return root.navigation-label(item);
         }
@@ -93,6 +96,7 @@ export global MenuText {
         if (item == MenuItem.exit) { return @tr("Exit"); }
         if (item == MenuItem.back) { return @tr("Back"); }
         if (item == MenuItem.bluetooth) { return @tr("Bluetooth"); }
+        if (item == MenuItem.pair-device) { return @tr("Pair device"); }
         return "";
     }
 

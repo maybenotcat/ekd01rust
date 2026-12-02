@@ -5,6 +5,15 @@ use crate::{
 };
 pub struct Watchdog;
 impl Watchdog {
+    /// MT6261-series SDK WDT_SWRST: retention-capable RGU requires a word write.
+    pub fn reset() -> ! {
+        critical_section::with(|_| {
+            write32(WDT_SWRST, WDT_SWRST_KEY);
+            loop {
+                core::hint::spin_loop();
+            }
+        })
+    }
     pub fn feed() {
         // The restart register requires a word transaction, including on MT6261.
         write32(WDT_RESTART, WDT_RESTART_KEY);

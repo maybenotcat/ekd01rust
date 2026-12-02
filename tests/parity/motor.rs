@@ -19,3 +19,4 @@ pub mod bafang_uart;
 pub mod tongsheng;
 #[path = "../../src/motor/uart_support.rs"]
 pub mod uart_support;
+pub(crate) use uart_support::circumference as uart_wheel_circumference;

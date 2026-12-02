@@ -8,6 +8,7 @@ MEMORY {
 }
 SECTIONS {
     .vectors : { KEEP(*(.vectors)) } > FLASH
+    .image_descriptor : { KEEP(*(.image_descriptor)) } > FLASH
     .text : { *(.text .text.*) } > FLASH
     .rodata : { *(.rodata .rodata.*) } > FLASH
     .ramfunc : { . = ALIGN(4); __ramfunc_start = .; *(.ramfunc .ramfunc.*); . = ALIGN(4); __ramfunc_end = .; } > SRAM AT> FLASH
@@ -20,6 +21,7 @@ SECTIONS {
     __irq_stack_top = 0x70009800;
     __stack_top = 0x006f0000;
     ASSERT(SIZEOF(.vectors) == 64, "ARM vectors must contain eight absolute targets")
+    ASSERT(SIZEOF(.image_descriptor) == 16, "OTA image descriptor must follow vectors")
     ASSERT(__flash_image_end <= 0x10250000, "Image overlaps Embassy Boot DFU partition")
     ASSERT(__heap_end <= 0x006e0000, "Heap overlaps application stack")
     /* panic=abort: no stack unwinder. PREL31 tables cannot span the >1GiB

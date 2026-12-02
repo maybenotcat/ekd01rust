@@ -12,6 +12,10 @@ board-can = []
 board-uart = []
 
 [dependencies]
+sha2 = { version = "0.10", default-features = false }
+ekd01-boot-contract = { path = "../../boot-contract" }
+ekd01-app-protocol = { path = "../../app-protocol" }
+embassy-sync = { path = "../../third_party/embassy-sync" }
 ekd01-board = { path = "../../ekd01-board" }
 mt2502-hal = { path = "../../mt2502-hal", features = ["register-tests"] }
 bitflags = "2"

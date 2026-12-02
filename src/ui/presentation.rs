@@ -686,6 +686,57 @@ impl UserInterface {
             now,
         };
         let c = &self.component;
+        c.set_pairing_active(crate::bluetooth::pairing::PairingControl::enabled(now));
+        c.set_pairing_state(crate::bluetooth::state::BluetoothControl::state() as i32);
+        c.set_clients_active(model.clients.open);
+        c.set_update_active(model.update.open);
+        c.set_update_phase(model.update.status.phase as i32);
+        c.set_update_progress(
+            alloc::format!(
+                "{} / {} B",
+                model.update.status.received,
+                model.update.status.total
+            )
+            .into(),
+        );
+        c.set_update_back(model.update.back);
+        c.set_update_confirm(model.update.confirm);
+        c.set_update_failed(model.update.status.failed);
+        c.set_clients_confirm(model.clients.confirm);
+        c.set_clients_failed(model.clients.failed);
+        c.set_clients_back(model.clients.target().is_none());
+        c.set_clients_position(
+            alloc::format!(
+                "{}/{}",
+                model.clients.selected + 1,
+                model.clients.count() + 1
+            )
+            .into(),
+        );
+        c.set_clients_address(
+            model
+                .clients
+                .target()
+                .map(|(_, client)| {
+                    let a = client.address;
+                    alloc::format!(
+                        "{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}",
+                        a[5],
+                        a[4],
+                        a[3],
+                        a[2],
+                        a[1],
+                        a[0]
+                    )
+                    .into()
+                })
+                .unwrap_or_default(),
+        );
+        c.set_pairing_code(
+            crate::bluetooth::pairing::PairingControl::passkey(now)
+                .map(|code| alloc::format!("{code:06}").into())
+                .unwrap_or_default(),
+        );
         c.set_view(model.navigation.view.into());
         self.set_language(model.preferences.settings.language);
         self.flip_screen.set(model.preferences.settings.flip_screen);

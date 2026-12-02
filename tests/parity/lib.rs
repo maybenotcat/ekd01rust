@@ -1,5 +1,14 @@
 //! Native source-level checks. The NOR backend is substituted; no CPU is emulated.
 extern crate alloc;
+#[path = "../../src/remote/mod.rs"]
+pub mod remote;
+pub mod update {
+    pub use crate::update_engine as engine;
+}
+#[cfg(test)]
+mod remote_commands;
+#[path = "../../src/update/engine.rs"]
+pub mod update_engine;
 #[cfg(test)]
 mod catalogs;
 #[path = "../../src/hardware.rs"]
@@ -22,6 +31,8 @@ mod uart_completion;
 mod battery_menu;
 #[cfg(test)]
 mod ride_samples;
+#[cfg(test)]
+mod shared_storage;
 #[cfg(test)]
 mod bbs_fw_regression;
 

@@ -783,3 +783,65 @@ msgstr "Editar"
 #: ui/bbs-settings.slint
 msgid "Motor restart required"
 msgstr "Reiniciar motor"
+msgid "Paired clients"
+msgstr "Clientes vinculados"
+
+msgid "Client operation failed"
+msgstr "Error al eliminar cliente"
+
+msgid "Revoke this client?"
+msgstr "¿Revocar este cliente?"
+
+msgid "Pair device"
+msgstr "Vincular dispositivo"
+
+msgid "Waiting for phone"
+msgstr "Esperando al teléfono"
+
+msgid "Bluetooth failed"
+msgstr "Error de Bluetooth"
+
+msgid "Phone connected"
+msgstr "Teléfono conectado"
+
+msgid "Bluetooth starting"
+msgstr "Iniciando Bluetooth"
+
+msgid "Turn Bluetooth off and on"
+msgstr "Desactiva y activa Bluetooth"
+
+msgid "The code appears when your phone pairs"
+msgstr "El código aparece al vincular el teléfono"
+
+msgid "Enter this code on your phone"
+msgstr "Introduzca este código en el teléfono"
+
+msgid "Firmware update"
+msgstr "Actualizar firmware"
+
+msgid "No staged update"
+msgstr "Sin actualización"
+
+msgid "Receiving update"
+msgstr "Recibiendo actualización"
+
+msgid "Verifying update"
+msgstr "Verificando actualización"
+
+msgid "Update ready"
+msgstr "Actualización lista"
+
+msgid "Restarting"
+msgstr "Reiniciando"
+
+msgid "Update failed"
+msgstr "Actualización fallida"
+
+msgid "Update operation failed"
+msgstr "Error de actualización"
+
+msgid "Cancel staged update"
+msgstr "Cancelar actualización"
+
+msgid "Discard staged update?"
+msgstr "¿Descartar actualización?"

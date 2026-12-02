@@ -11,12 +11,15 @@ use crate::{
 
 bitflags::bitflags! {
     #[derive(Clone,Copy,Default)]
-    pub struct Actions:u16 {
+    pub struct Actions:u32 {
         const REDRAW=1; const CONTROLS=2; const BRIGHTNESS=4; const RESET_TRIP=8;
         const SHUTDOWN=16; const MOTOR_APPLY=32; const CLOCK=64; const RESET_SETTINGS=128;
         const BLUETOOTH=256; const ADV_READ=512; const ADV_APPLY=1024;
         const START_READ=2048; const START_APPLY=4096; const SAVE=8192;
         const MOTOR_READ=16384; const ASSIST_INTENT=32768;
+        const PAIR_DEVICE=65536;
+        const CLIENTS_OPEN=131072; const CLIENT_REVOKE=262144;
+        const UPDATE_OPEN=524288; const UPDATE_CANCEL=1048576;
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,6 +73,9 @@ impl Page {
                 Motor,
                 Information,
                 Bluetooth,
+                PairDevice,
+                PairedClients,
+                FirmwareUpdate,
                 FactoryReset,
                 About,
                 Exit,
@@ -138,6 +144,8 @@ pub struct BasicDraft {
     pub dirty: bool,
 }
 pub struct UiModel {
+    pub update: super::update::UpdateMenu,
+    pub clients: super::clients::ClientMenu,
     pub bbs: super::bbs_fw::Editor,
     pub battery_pages: usize,
     pub walk: bool,
@@ -161,6 +169,8 @@ impl UiModel {
     pub fn new(mut preferences: Preferences) -> Self {
         preferences.settings.motor_protocol = preferences.settings.motor_protocol.for_hardware();
         Self {
+            update: super::update::UpdateMenu::default(),
+            clients: super::clients::ClientMenu::default(),
             bbs: super::bbs_fw::Editor::default(),
             battery_pages: 1,
             motor_protocol: preferences.settings.motor_protocol,
@@ -498,6 +508,9 @@ impl UiModel {
         use Item::*;
         let mut actions = Actions::REDRAW;
         match item {
+            PairDevice => actions |= Actions::PAIR_DEVICE,
+            PairedClients => actions |= Actions::CLIENTS_OPEN,
+            FirmwareUpdate => actions |= Actions::UPDATE_OPEN,
             BbsSettings => {
                 self.bbs.open(
                     self.preferences.settings.bbs_range_mode,
@@ -591,6 +604,20 @@ impl UiModel {
         self.navigation.repeated &= !keys.released;
         if keys.long & 4 != 0 {
             return Actions::SHUTDOWN | Actions::REDRAW;
+        }
+        if self.update.open {
+            return match self.update.step(keys) {
+                super::update::UpdateAction::None => Actions::empty(),
+                super::update::UpdateAction::Redraw => Actions::REDRAW,
+                super::update::UpdateAction::Cancel => Actions::UPDATE_CANCEL | Actions::REDRAW,
+            };
+        }
+        if self.clients.open {
+            return match self.clients.step(keys) {
+                super::clients::ClientAction::None => Actions::empty(),
+                super::clients::ClientAction::Redraw => Actions::REDRAW,
+                super::clients::ClientAction::Revoke => Actions::CLIENT_REVOKE | Actions::REDRAW,
+            };
         }
         if self.walk && (keys.held & 3 != 2 || self.navigation.view == View::Menu) {
             self.walk = false;

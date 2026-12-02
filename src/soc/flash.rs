@@ -98,4 +98,18 @@ impl Flash {
             RegionBounds::new(state.start, state.end).expect("update state bounds"),
         )
     }
+
+    /// OTA may touch only the spare payload, excluding Embassy Boot's scratch
+    /// sector. The active application, loader and filesystem are unreachable.
+    pub fn update_region(&self) -> Result<FlashRegion<Rc<FlashController>>, FlashError> {
+        if !self.writable {
+            return Err(FlashError::UnknownDevice);
+        }
+        let start = ekd01_boot_contract::DFU.start;
+        let end = start + ekd01_boot_contract::ACTIVE.len();
+        Ok(FlashRegion::new(
+            self.controller.clone(),
+            RegionBounds::new(start, end)?,
+        ))
+    }
 }

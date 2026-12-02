@@ -15,6 +15,7 @@ fn main() {
         &root,
         &[
             "src",
+            "app-protocol",
             "platform",
             "mt2502-hal",
             "ekd01-board/src",

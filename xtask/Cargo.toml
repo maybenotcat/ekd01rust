@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+ekd01-app-protocol = { path = "../app-protocol" }
 ekd01-board = { path = "../ekd01-board" }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"

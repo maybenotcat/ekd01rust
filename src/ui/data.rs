@@ -1,6 +1,8 @@
 // Domain menu identities. User-facing text belongs to ui/*.slint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
+    PairedClients,
+    FirmwareUpdate,
     Display,
     Motor,
     Information,
@@ -52,4 +54,5 @@ pub enum Item {
     BatterySource,
     MotorProtocol,
     BbsSettings,
+    PairDevice,
 }

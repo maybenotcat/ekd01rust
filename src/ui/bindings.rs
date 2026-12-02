@@ -59,6 +59,9 @@ impl From<Item> for MenuItem {
             Item::BatterySource => Self::BatterySource,
             Item::MotorProtocol => Self::MotorProtocol,
             Item::BbsSettings => Self::BbsSettings,
+            Item::PairDevice => Self::PairDevice,
+            Item::PairedClients => Self::PairedClients,
+            Item::FirmwareUpdate => Self::FirmwareUpdate,
         }
     }
 }

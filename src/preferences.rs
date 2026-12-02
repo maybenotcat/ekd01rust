@@ -334,6 +334,14 @@ pub struct SettingsManager {
     slot: usize,
 }
 impl SettingsManager {
+    pub fn persisted_settings_match(&self, settings: &Settings) -> bool {
+        self.file_source
+            && self.last_current
+            && self
+                .last
+                .as_ref()
+                .is_some_and(|last| last.settings == *settings)
+    }
     pub fn new(store: SettingsStore) -> Self {
         Self {
             store,

@@ -908,3 +908,65 @@ msgstr "Изменение"
 #: ui/bbs-settings.slint
 msgid "Motor restart required"
 msgstr "Нужен перезапуск мотора"
+msgid "Paired clients"
+msgstr "Сопряжённые клиенты"
+
+msgid "Client operation failed"
+msgstr "Не удалось удалить клиента"
+
+msgid "Revoke this client?"
+msgstr "Отозвать доступ клиента?"
+
+msgid "Pair device"
+msgstr "Сопряжение"
+
+msgid "Waiting for phone"
+msgstr "Ожидание телефона"
+
+msgid "Bluetooth failed"
+msgstr "Сбой Bluetooth"
+
+msgid "Phone connected"
+msgstr "Телефон подключён"
+
+msgid "Bluetooth starting"
+msgstr "Запуск Bluetooth"
+
+msgid "Turn Bluetooth off and on"
+msgstr "Выключите и включите Bluetooth"
+
+msgid "The code appears when your phone pairs"
+msgstr "Код появится при сопряжении телефона"
+
+msgid "Enter this code on your phone"
+msgstr "Введите этот код на телефоне"
+
+msgid "Firmware update"
+msgstr "Обновление прошивки"
+
+msgid "No staged update"
+msgstr "Нет обновления"
+
+msgid "Receiving update"
+msgstr "Приём обновления"
+
+msgid "Verifying update"
+msgstr "Проверка обновления"
+
+msgid "Update ready"
+msgstr "Образ проверен"
+
+msgid "Restarting"
+msgstr "Перезапуск"
+
+msgid "Update failed"
+msgstr "Обновление прервано"
+
+msgid "Update operation failed"
+msgstr "Ошибка операции"
+
+msgid "Cancel staged update"
+msgstr "Отменить обновление"
+
+msgid "Discard staged update?"
+msgstr "Удалить обновление?"

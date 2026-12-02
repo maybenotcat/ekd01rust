@@ -909,3 +909,65 @@ msgstr ""
 #: ui/bbs-settings.slint
 msgid "Motor restart required"
 msgstr ""
+msgid "Paired clients"
+msgstr ""
+
+msgid "Client operation failed"
+msgstr ""
+
+msgid "Revoke this client?"
+msgstr ""
+
+msgid "Pair device"
+msgstr ""
+
+msgid "Waiting for phone"
+msgstr ""
+
+msgid "Bluetooth failed"
+msgstr ""
+
+msgid "Phone connected"
+msgstr ""
+
+msgid "Bluetooth starting"
+msgstr ""
+
+msgid "Turn Bluetooth off and on"
+msgstr ""
+
+msgid "The code appears when your phone pairs"
+msgstr ""
+
+msgid "Enter this code on your phone"
+msgstr ""
+
+msgid "Firmware update"
+msgstr ""
+
+msgid "No staged update"
+msgstr ""
+
+msgid "Receiving update"
+msgstr ""
+
+msgid "Verifying update"
+msgstr ""
+
+msgid "Update ready"
+msgstr ""
+
+msgid "Restarting"
+msgstr ""
+
+msgid "Update failed"
+msgstr ""
+
+msgid "Update operation failed"
+msgstr ""
+
+msgid "Cancel staged update"
+msgstr ""
+
+msgid "Discard staged update?"
+msgstr ""

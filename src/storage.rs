@@ -68,14 +68,32 @@ impl BlockDevice for NorBlockDevice {
     }
 }
 
-pub struct SettingsStore {
+/// Clones share one littlefs mount as well as one physical NOR controller.
+#[derive(Clone)]
+pub struct SettingsStore(Rc<RefCell<StoreMount>>);
+impl SettingsStore {
+    pub fn new(bus: FlashBus) -> Self {
+        Self(Rc::new(RefCell::new(StoreMount { bus, fs: None })))
+    }
+    pub fn read(&mut self, path: &str) -> Result<Vec<u8>, Error> {
+        self.0.borrow_mut().read(path)
+    }
+    pub fn write_verified(&mut self, path: &str, data: &[u8]) -> Result<(), Error> {
+        self.0.borrow_mut().write_verified(path, data)
+    }
+    pub fn read_legacy(&self, offset: u32, out: &mut [u8]) -> Result<(), Error> {
+        self.0.borrow().read_legacy(offset, out)
+    }
+    pub fn detach(&mut self) {
+        self.0.borrow_mut().detach();
+    }
+}
+
+struct StoreMount {
     bus: FlashBus,
     fs: Option<FilesystemMut<NorBlockDevice>>,
 }
-impl SettingsStore {
-    pub fn new(bus: FlashBus) -> Self {
-        Self { bus, fs: None }
-    }
+impl StoreMount {
     fn options() -> FilesystemOptions {
         FilesystemOptions {
             read_size: 16,

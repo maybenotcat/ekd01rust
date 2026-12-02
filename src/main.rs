@@ -15,17 +15,46 @@ mod localization;
 mod motor;
 mod odometer;
 mod preferences;
+mod remote;
 mod protocol;
 mod soc;
 mod storage;
 mod telemetry;
 mod ui;
+mod update;
 
 use core::panic::PanicInfo;
 
 #[global_allocator]
 static HEAP: embedded_alloc::LlffHeap = embedded_alloc::LlffHeap::empty();
 include!(concat!(env!("OUT_DIR"), "/build_id.rs"));
+
+/// Bind OTA metadata to the image itself, independently of its filename.
+#[used]
+#[unsafe(link_section = ".image_descriptor")]
+static IMAGE_DESCRIPTOR: [u8; 16] = {
+    let mut bytes = *b"EKAP\x01\x00\x01\x00\0\0\0\0\0\0\0\0";
+    bytes[5] = if cfg!(feature = "board-uart") { 1 } else { 0 };
+    let hex = BUILD_ID.as_bytes();
+    let mut i = 0;
+    while i < 8 {
+        let high = hex[i * 2];
+        let low = hex[i * 2 + 1];
+        let high = if high <= b'9' {
+            high - b'0'
+        } else {
+            high - b'a' + 10
+        };
+        let low = if low <= b'9' {
+            low - b'0'
+        } else {
+            low - b'a' + 10
+        };
+        bytes[8 + i] = high * 16 + low;
+        i += 1;
+    }
+    bytes
+};
 
 core::arch::global_asm!(include_str!("../platform/entry.S"), options(raw));
 

@@ -20,6 +20,25 @@ pub fn capture_handoff(magic: u32, inverse: u32, version: u32, trial: u32) {
     write32(layout::HANDOFF_ADDRESS + 8, version);
     write32(layout::HANDOFF_ADDRESS + 12, trial);
 }
+
+/// A pending swap or an unconfirmed trial still owns the spare slot for rollback.
+/// Legacy loaders do not understand this layout, so they cannot accept BLE OTA.
+pub fn spare_slot_available(bus: &FlashBus) -> bool {
+    if read32(layout::HANDOFF_ADDRESS) != layout::HANDOFF_MAGIC
+        || read32(layout::HANDOFF_ADDRESS + 4) != !layout::HANDOFF_MAGIC
+        || read32(layout::HANDOFF_ADDRESS + 8) != layout::HANDOFF_VERSION
+        || read32(layout::HANDOFF_ADDRESS + 12) != 0
+    {
+        return false;
+    }
+    let flash = bus.borrow().state_region();
+    let mut buffer = embassy_boot::AlignedBuffer([0u8; 4]);
+    let mut state = embassy_boot::BlockingFirmwareState::new(flash, &mut buffer.0);
+    matches!(
+        state.get_state(),
+        Ok(embassy_boot::State::Boot | embassy_boot::State::Revert)
+    )
+}
 pub fn confirm_first_frame(bus: &FlashBus) {
     if read32(layout::HANDOFF_ADDRESS) != layout::HANDOFF_MAGIC
         || read32(layout::HANDOFF_ADDRESS + 4) != !layout::HANDOFF_MAGIC

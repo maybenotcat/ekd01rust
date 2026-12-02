@@ -17,6 +17,8 @@ use slint::{
     },
 };
 pub mod bbs_fw;
+pub mod clients;
+pub mod update;
 mod bindings;
 pub mod data;
 pub mod model;
