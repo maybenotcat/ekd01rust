@@ -5,3 +5,7 @@ pub mod service;
 pub mod state;
 pub mod telemetry;
 pub mod transport;
+pub mod rom_dump;
+mod rom_reader_patch;
+mod radio_version;
+pub mod security_policy;

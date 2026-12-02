@@ -1,0 +1,49 @@
+; Temporary MT2502 8A00 ROM0 FCD1 shim. NDS32 little-endian data, BE instructions.
+; Extends the 0x68f0-byte original payload at 0x00107300; only its entry jump changes.
+; No stack/callee-saved registers touched before replaying the original prologue.
+; Keep a0 (request pointer) and a1 (opcode) unchanged. Only a2..a5 are scratch.
+.org 0x0010dbf0
+zeh33 a2,a1
+movi a3,0xfcd1
+bne a2,a3,0x0010dcb0
+lbi a2,[a0 + 0x2]
+movi a3,0x4
+bne a2,a3,0x0010dcb0
+lbi a2,[a0 + 0x3]
+lbi a3,[a0 + 0x4]
+slli a3,a3,0x8
+or a2,a2,a3
+lbi a3,[a0 + 0x5]
+slli a3,a3,0x10
+or a2,a2,a3
+lbi a3,[a0 + 0x6]
+slli a3,a3,0x18
+or a2,a2,a3
+andi a3,a2,0x3
+bnez a3,0x0010dcb0
+srli a3,a2,0x10
+slti a3,a3,0x5
+beqz a3,0x0010dcb0
+; Read on the controller CPU, then expose only the result through ordinary FCD1.
+lwi a3,[a2 + 0x0]
+sethi a4,0x10d
+ori a4,a4,0xce0
+swi a3,[a4 + 0x0]
+sethi a5,0x52444
+ori a5,a5,0xd50
+swi a5,[a4 + 0x4]
+; Replace the consumed request's address with our own 4-byte result buffer.
+sbi a4,[a0 + 0x3]
+srli a3,a4,0x8
+sbi a3,[a0 + 0x4]
+srli a3,a4,0x10
+sbi a3,[a0 + 0x5]
+srli a3,a4,0x18
+sbi a3,[a0 + 0x6]
+j 0x0010dcb0
+; Replay exactly the displaced 4 bytes, then use the existing response machinery.
+.org 0x0010dcb0
+.bytes 3a6f98bc ; smw.adm s0,[sp],s0,0x2 (exact displaced instruction)
+j 0x0010bb2c
+; 0x0010dce0: result word. 0x0010dce4: execution marker (0x52444d50).
+; These bytes and all other padding in the 256-byte extension start as zero.

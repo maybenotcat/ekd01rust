@@ -25,6 +25,7 @@ fn main() {
             "config",
             "third_party",
             "firmware/original",
+            "firmware/diagnostic",
         ],
         &[
             "Cargo.toml",

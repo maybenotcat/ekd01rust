@@ -1,12 +1,14 @@
 use crate::soc::btif::{Btif, BtifError};
 use bt_hci::transport::{PacketKind, PacketToController, PacketToHost, Transport};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex};
+mod radio_version;
 
 pub struct HciTransport {
     io: Btif,
     rx: Mutex<CriticalSectionRawMutex, ()>,
     tx: Mutex<CriticalSectionRawMutex, ()>,
     shared_acl: (u16, u8),
+    radio_version_override: bool,
 }
 impl HciTransport {
     pub fn new(io: Btif) -> Self {
@@ -15,6 +17,7 @@ impl HciTransport {
             rx: Mutex::new(()),
             tx: Mutex::new(()),
             shared_acl: (0, 0),
+            radio_version_override: false,
         }
     }
     pub fn io(&self) -> &Btif {
@@ -84,6 +87,36 @@ impl Transport for HciTransport {
             return Err(TransportError::packet());
         }
         self.exact(&mut raw[header..header + length]).await?;
+        if self.radio_version_override
+            && header == 2
+            && length == 4
+            && raw[0] == 0x0e
+            && raw[2] != 0
+            && raw[3..6] == [3, 0x0c, 0]
+        {
+            // Hold the real Reset completion until private SRAM/HCI verification
+            // finishes. Trouble cannot advertise or submit its next init command
+            // yet. Consume private completions here, never expose them to Trouble.
+            let _tx = self.tx.lock().await;
+            self.configure_radio_version().await?;
+            crate::soc::DebugUart::log("[BT] RADIO_VERSION_AFTER_HOST_RESET_OK\n");
+        }
+        // Log only public SMP negotiation fields, never public-key payloads,
+        // confirms, random values, passkeys, LTKs or IRKs. Skip ACL continuations.
+        if header == 4 && length >= 5 {
+            let handle_flags = u16::from_le_bytes([raw[0], raw[1]]);
+            let l2cap_bytes = u16::from_le_bytes([raw[4], raw[5]]) as usize;
+            let channel = u16::from_le_bytes([raw[6], raw[7]]);
+            if (handle_flags >> 12) & 3 != 1 && channel == 6 {
+                if raw[8] == 1 && l2cap_bytes == 7 && length >= 11 {
+                    crate::soc::DebugUart::hex("[BLE] SMP_PEER_IO", raw[9] as u32);
+                    crate::soc::DebugUart::hex("[BLE] SMP_PEER_AUTH", raw[11] as u32);
+                    crate::soc::DebugUart::hex("[BLE] SMP_PEER_KEY_BYTES", raw[12] as u32);
+                } else if raw[8] == 5 && l2cap_bytes == 2 && length >= 6 {
+                    crate::soc::DebugUart::hex("[BLE] SMP_PEER_FAILURE", raw[9] as u32);
+                }
+            }
+        }
         if header == 2 && raw[0] == 0x0e && length >= 4 {
             crate::soc::DebugUart::hex(
                 "[BT] HOST_CC_OPCODE_CREDIT_STATUS",

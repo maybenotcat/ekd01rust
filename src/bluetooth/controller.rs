@@ -1,5 +1,6 @@
 use super::patch::PAYLOAD as PATCH;
 use super::{identity::Identity, transport::HciTransport};
+mod rom_dump;
 use crate::{
     soc::{
         DebugUart,
@@ -16,6 +17,26 @@ const OPCODES: [u16; 11] = [
 ];
 const LENGTHS: [usize; 11] = [6, 1, 1, 16, 3, 1, 2, 1, 6, 7, 2];
 
+#[derive(Clone, Copy)]
+enum ControllerPatch {
+    Original,
+    RomReader,
+}
+impl ControllerPatch {
+    fn len(self) -> usize {
+        match self {
+            Self::Original => PATCH.len(),
+            Self::RomReader => super::rom_reader_patch::TOTAL_BYTES,
+        }
+    }
+    fn copy_range(self, offset: usize, output: &mut [u8]) {
+        match self {
+            Self::Original => output.copy_from_slice(&PATCH[offset..offset + output.len()]),
+            Self::RomReader => super::rom_reader_patch::copy_range(offset, output),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum ControllerError {
     Transport(BtifError),
@@ -24,6 +45,8 @@ pub enum ControllerError {
     Hardware(u16),
     Response,
     Identity,
+    Security(super::security_policy::SecurityPrerequisiteError),
+    RadioVersion,
 }
 impl From<BtifError> for ControllerError {
     fn from(error: BtifError) -> Self {
@@ -36,13 +59,19 @@ pub struct BluetoothController {
 }
 impl BluetoothController {
     pub async fn start(flash: FlashBus) -> Result<Self, ControllerError> {
+        Self::start_with_patch(flash, ControllerPatch::Original).await
+    }
+    async fn start_with_patch(
+        flash: FlashBus,
+        patch: ControllerPatch,
+    ) -> Result<Self, ControllerError> {
         DebugUart::log("[BT] CONTROLLER_INIT_ENTER\n");
         let io = Btif::open().await?;
         let mut controller = Self {
             transport: HciTransport::new(io),
             address: [0; 6],
         };
-        if let Err(error) = controller.configure(flash).await {
+        if let Err(error) = controller.configure(flash, patch).await {
             controller.transport.close().await;
             return Err(error);
         }
@@ -68,7 +97,8 @@ impl BluetoothController {
         if payload.len() > 255 {
             return Err(ControllerError::Response);
         }
-        if opcode != 0xfcc4 {
+        // ROM capture performs thousands of reads; data lines already identify them.
+        if !matches!(opcode, 0xfcc4 | 0xfcd1) {
             DebugUart::hex("[BT] TX_OPCODE", opcode as u32);
         }
         self.transport
@@ -104,7 +134,11 @@ impl BluetoothController {
         .await
         .map_err(|_| ControllerError::Deadline)?
     }
-    async fn configure(&mut self, flash: FlashBus) -> Result<(), ControllerError> {
+    async fn configure(
+        &mut self,
+        flash: FlashBus,
+        patch: ControllerPatch,
+    ) -> Result<(), ControllerError> {
         let mut reply = [0; 249];
         self.command(0x0c03, &[], &mut reply).await?;
         self.command(0x1001, &[], &mut reply).await?;
@@ -121,23 +155,27 @@ impl BluetoothController {
             return Err(ControllerError::Response);
         }
         DebugUart::hex("[BT] ROM_VERSION", reply[0] as u32);
+        if matches!(patch, ControllerPatch::RomReader) && reply[0] != 0 {
+            return Err(ControllerError::Response);
+        }
         if reply[0] == 0 {
             let mut offset = 0;
-            for chunk in PATCH.chunks(240) {
+            while offset < patch.len() {
+                let length = (patch.len() - offset).min(240);
                 let mut packet = [0; 245];
-                packet[0] = if offset + chunk.len() == PATCH.len() {
+                packet[0] = if offset + length == patch.len() {
                     2
                 } else if offset == 0 {
                     0
                 } else {
                     1
                 };
-                packet[1] = chunk.len() as u8;
-                packet[5..5 + chunk.len()].copy_from_slice(chunk);
-                self.command(0xfcc4, &packet[..5 + chunk.len()], &mut reply)
+                packet[1] = length as u8;
+                patch.copy_range(offset, &mut packet[5..5 + length]);
+                self.command(0xfcc4, &packet[..5 + length], &mut reply)
                     .await?;
-                offset += chunk.len();
-                if offset == chunk.len() || offset == PATCH.len() {
+                offset += length;
+                if offset == length || offset == patch.len() {
                     DebugUart::hex("[BT] PATCH_BYTES_SENT", offset as u32);
                 }
             }
@@ -188,7 +226,40 @@ impl BluetoothController {
             u16::from_le_bytes([reply[0], reply[1]]),
             u16::from_le_bytes([reply[3], reply[4]]),
         );
+        self.check_security_prerequisites().await?;
+        if matches!(patch, ControllerPatch::Original) {
+            self.transport
+                .enable_radio_version_override()
+                .await
+                .map_err(|_| ControllerError::RadioVersion)?;
+        }
         DebugUart::log("[BT] CONTROLLER_CONFIG_COMPLETE; sleep disabled\n");
+        Ok(())
+    }
+
+    async fn check_security_prerequisites(&mut self) -> Result<(), ControllerError> {
+        use super::security_policy::{check_controller, check_random_sample};
+        let mut commands = [0; 64];
+        let mut features = [0; 8];
+        if self.command(0x1002, &[], &mut commands).await? != commands.len()
+            || self.command(0x2003, &[], &mut features).await? != features.len()
+        {
+            return Err(ControllerError::Response);
+        }
+        check_controller(&commands, &features).map_err(ControllerError::Security)?;
+        DebugUart::hex(
+            "[BT] DECLARED_SECURITY_COMMANDS_27_28",
+            u16::from_le_bytes([commands[27], commands[28]]) as u32,
+        );
+        let mut previous = None;
+        for _ in 0..4 {
+            let mut sample = [0; 8];
+            let length = self.command(0x2018, &[], &mut sample).await?;
+            check_random_sample(previous.as_ref(), &sample[..length])
+                .map_err(ControllerError::Security)?;
+            previous = Some(sample);
+        }
+        DebugUart::log("[BT] LESC_HCI_PREREQUISITES_OK; software P256; no legacy\n");
         Ok(())
     }
 }
