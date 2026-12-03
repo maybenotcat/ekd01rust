@@ -56,14 +56,18 @@ cargo build --release --locked --no-default-features --features board-can
 
 ## BLE client
 
-A Rust BLE telemetry client example is in [`ble-client/`](ble-client/). It has a desktop UI for scanning, connecting and viewing live telemetry.
+[Android app](https://github.com/maybenotcat/ekd01rust-android): telemetry, settings and firmware updates over BLE.
+
+We enabled LESC in Trouble and used a controller ROM dump to make it report Bluetooth 4.2, allowing Android to use secure pairing. Enter the code shown on the display.
+
+The read-only [Rust desktop example](ble-client/) uses the retained telemetry protocol. It has no pairing UI; pairing must be handled by the OS. It has not been retested with authenticated BLE.
 
 ```sh
 cargo build-ble-client
 cargo ble-client
 ```
 
-Enable Bluetooth on the display, scan and connect. The client is read-only. On Linux, it uses BlueZ; building also requires `pkg-config` and `libdbus-1-dev`.
+On Linux, the example uses BlueZ; building also requires `pkg-config` and `libdbus-1-dev`.
 
 ## EKD01 CAN PCB
 
