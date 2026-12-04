@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   release:
-    name: Publish existing firmware artifacts
+    name: Publish existing firmware and flasher artifacts
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -78,12 +78,38 @@ jobs:
             [[ "$actual" == "$expected" ]] || { echo "Firmware checksum mismatch" >&2; exit 1; }
           done
 
-      - name: Create release with CAN and UART flash kits
+      - name: Download flashers from the same source build
         shell: bash
         run: |
           set -euo pipefail
-          printf 'Firmware from commit `%s`.\n\nSource build: https://github.com/%s/actions/runs/%s\n\nSeparate CAN and UART flash kits; no rebuild was performed.\n' \
+          for platform in windows-x86_64 linux-x86_64; do
+            name="ekd01-flasher-$platform-$BUILD_SHA"
+            id=$(jq -er --arg name "$name" '
+              [.[].artifacts[] | select(.name == $name and .expired == false)] |
+              if length == 1 then .[0].id else error("Missing or ambiguous flasher artifact; select a build that includes flashers") end
+            ' artifacts.json)
+            archive="flasher-$platform.zip"
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$archive"
+            unzip -tq "$archive"
+            if [[ "$platform" == "windows-x86_64" ]]; then
+              filename="ekd01-flasher-$platform.exe"
+            else
+              filename="ekd01-flasher-$platform.tar.gz"
+            fi
+            unzip -p "$archive" "$filename" > "release/$filename"
+            test -s "release/$filename"
+            if [[ "$platform" == "linux-x86_64" ]]; then
+              tar -tzf "release/$filename" | grep -Fx ekd01-flasher
+            fi
+          done
+
+      - name: Create release with flash kits and flashers
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Firmware and flashers from commit `%s`.\n\nSource build: https://github.com/%s/actions/runs/%s\n\nSeparate CAN and UART flash kits, Windows x86_64 flasher, and Linux x86_64 flasher. All files come from the selected build; no rebuild was performed.\n' \
             "$BUILD_SHA" "$GH_REPO" "$RUN_ID" > notes.md
           args=(--repo "$GH_REPO" --target "$BUILD_SHA" --title "$RELEASE_TAG" --notes-file notes.md)
           if [[ "$DRAFT" == "true" ]]; then args+=(--draft); fi
-          gh release create "$RELEASE_TAG" release/ekd01-can.zip release/ekd01-uart.zip "${args[@]}"
+          gh release create "$RELEASE_TAG" release/ekd01-can.zip release/ekd01-uart.zip \
+            release/ekd01-flasher-windows-x86_64.exe release/ekd01-flasher-linux-x86_64.tar.gz "${args[@]}"

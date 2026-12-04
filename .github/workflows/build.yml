@@ -57,3 +57,68 @@ jobs:
           path: target/flash-kit-${{ matrix.variant }}/
           if-no-files-found: error
           retention-days: 14
+
+  flasher:
+    name: Flasher (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x86_64
+            runner: windows-2022
+            target: x86_64-pc-windows-msvc
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: 2
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+
+      - name: Cache Cargo downloads
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Build flasher
+        run: cargo build --locked --release --package ekd01-flasher --target ${{ matrix.target }} -Zbuild-std=std,panic_abort
+
+      - name: Package flasher
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [[ "$PLATFORM" == "windows-x86_64" ]]; then
+            cp "target/$TARGET/release/ekd01-flasher.exe" "dist/ekd01-flasher-$PLATFORM.exe"
+          else
+            # Preserve the Linux executable permission through artifact storage.
+            tar -czf "dist/ekd01-flasher-$PLATFORM.tar.gz" -C "target/$TARGET/release" ekd01-flasher
+          fi
+
+      - name: Upload flasher
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ekd01-flasher-${{ matrix.platform }}-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
