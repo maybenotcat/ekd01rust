@@ -74,10 +74,20 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
             let external = ExternalController::<_, 4>::new(&controller.transport);
             // Ten committed bonds plus one temporary newly authenticated pairing.
             let mut resources: HostResources<DefaultPacketPool, 1, 3, 1, 11> = HostResources::new();
+            let stack_start = crate::soc::time::Timer::now();
+            let motor_start = crate::motor::worker::progress().0;
             let stack = trouble_host::new(external, &mut resources)
                 .set_controller_address_resolution(false)
                 .set_io_capabilities(IoCapabilities::DisplayOnly)
                 .build();
+            DebugUart::hex(
+                "[BT] STACK_CREATE_TICKS",
+                crate::soc::time::Timer::now().wrapping_sub(stack_start),
+            );
+            DebugUart::hex(
+                "[BT] MOTOR_SERVICES_DURING_STACK_CREATE",
+                crate::motor::worker::progress().0.wrapping_sub(motor_start),
+            );
             for bond in saved_bonds {
                 stack
                     .add_bond_information(bond)
@@ -97,8 +107,8 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                 &[
                     AdStructure::Flags(LE_GENERAL_DISCOVERABLE | BR_EDR_NOT_SUPPORTED),
                     AdStructure::CompleteServiceUuids128(&[[
-                        0x01, 0xe0, 0xd1, 0x1d, 0x4b, 0x73, 0x66, 0x9b,
-                        0xa1, 0x4e, 0x53, 0x6f, 0x10, 0x00, 0x8d, 0x7b,
+                        0x01, 0xe0, 0xd1, 0x1d, 0x4b, 0x73, 0x66, 0x9b, 0xa1, 0x4e, 0x53, 0x6f,
+                        0x10, 0x00, 0x8d, 0x7b,
                     ]]),
                     AdStructure::ShortenedLocalName(b"EKD01"),
                 ],
@@ -111,6 +121,7 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
             )
             .expect("scan data");
             let application = async {
+                let mut first_advert = true;
                 loop {
                     let acceptor = peripheral
                         .advertise(
@@ -121,10 +132,24 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                             },
                         )
                         .await?;
+                    if first_advert {
+                        first_advert = false;
+                        DebugUart::hex(
+                            "[BT] HOST_READY_TICKS",
+                            crate::soc::time::Timer::now().wrapping_sub(stack_start),
+                        );
+                        let (services, gap) = crate::motor::worker::progress();
+                        DebugUart::hex(
+                            "[BT] MOTOR_SERVICES_DURING_HOST_INIT",
+                            services.wrapping_sub(motor_start),
+                        );
+                        DebugUart::hex("[BT] MOTOR_MAX_SERVICE_GAP_TICKS", gap);
+                    }
                     BluetoothControl::set_state(BluetoothState::Ready);
                     DebugUart::log("[BT] BLE_ADVERTISING\n");
                     let raw = acceptor.accept().await?;
-                    let pairing_window = super::pairing::PairingControl::window(crate::soc::time::Timer::now());
+                    let pairing_window =
+                        super::pairing::PairingControl::window(crate::soc::time::Timer::now());
                     DebugUart::hex("[BLE] PAIRING_WINDOW_OPEN", pairing_window.is_some() as u32);
                     let pairing_session = super::pairing::PairingSession::new(pairing_window);
                     raw.set_bondable(pairing_window.is_some())?;
@@ -144,9 +169,11 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                     break;
                                 }
                                 GattConnectionEvent::PassKeyDisplay(passkey) => {
-                                    if !pairing_session.accepts_passkey(super::pairing::PairingControl::window(
-                                        crate::soc::time::Timer::now(),
-                                    )) {
+                                    if !pairing_session.accepts_passkey(
+                                        super::pairing::PairingControl::window(
+                                            crate::soc::time::Timer::now(),
+                                        ),
+                                    ) {
                                         let _ = connection.pass_key_cancel();
                                         DebugUart::log("[BLE] PASSKEY_WINDOW_REJECTED\n");
                                         break;
@@ -162,8 +189,11 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                     let Some(bond) = bond else {
                                         break;
                                     };
-                                    if !pairing_session.accepts_passkey(super::pairing::PairingControl::window(crate::soc::time::Timer::now()))
-                                        || !security_level.authenticated()
+                                    if !pairing_session.accepts_passkey(
+                                        super::pairing::PairingControl::window(
+                                            crate::soc::time::Timer::now(),
+                                        ),
+                                    ) || !security_level.authenticated()
                                         || journal.borrow_mut().save(&bond).is_err()
                                     {
                                         let _ = stack.remove_bond_information(bond.identity);
@@ -188,7 +218,9 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                         bond.identity.addr.kind.into_inner() & 1,
                                         bond.identity.addr.addr.into_inner(),
                                     );
-                                    if let Some(window) = pairing_window { super::pairing::PairingControl::finish(window); }
+                                    if let Some(window) = pairing_window {
+                                        super::pairing::PairingControl::finish(window);
+                                    }
                                     DebugUart::log("[BLE] AUTHENTICATED_BOND_COMMITTED\n");
                                 }
                                 GattConnectionEvent::Encrypted {
@@ -197,7 +229,11 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                 } => {
                                     // An old auto-reconnecting phone must leave room for a new
                                     // pairing. Fresh SMP must commit before it gains RPC access.
-                                    if !pairing_started.get() && super::pairing::PairingControl::enabled(crate::soc::time::Timer::now()) {
+                                    if !pairing_started.get()
+                                        && super::pairing::PairingControl::enabled(
+                                            crate::soc::time::Timer::now(),
+                                        )
+                                    {
                                         break;
                                     }
                                     if security_level.authenticated() && !pairing_started.get() {
@@ -211,11 +247,16 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                             }
                                         }
                                     }
-                                    authorized.set(super::pairing::PairingSession::authorized_encryption(
-                                        security_level.authenticated(), pairing_started.get(),
-                                        bond.as_ref().is_some_and(|b| {
-                                                    journal.borrow_mut().contains(&b.identity)
-                                        }), authorized.get()));
+                                    authorized.set(
+                                        super::pairing::PairingSession::authorized_encryption(
+                                            security_level.authenticated(),
+                                            pairing_started.get(),
+                                            bond.as_ref().is_some_and(|b| {
+                                                journal.borrow_mut().contains(&b.identity)
+                                            }),
+                                            authorized.get(),
+                                        ),
+                                    );
                                 }
                                 GattConnectionEvent::PairingFailed(error) => {
                                     use core::fmt::Write;
@@ -223,9 +264,11 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                     break;
                                 }
                                 GattConnectionEvent::BondLost => {
-                                    if !pairing_session.accepts_passkey(super::pairing::PairingControl::window(
-                                        crate::soc::time::Timer::now(),
-                                    )) {
+                                    if !pairing_session.accepts_passkey(
+                                        super::pairing::PairingControl::window(
+                                            crate::soc::time::Timer::now(),
+                                        ),
+                                    ) {
                                         DebugUart::log("[BLE] REPAIR_WINDOW_REJECTED\n");
                                         break;
                                     }
@@ -332,7 +375,9 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                             stream = stream.wrapping_add(1);
                             let mut offset = 0;
                             let mut packet = [0; 244];
-                            let payload_limit = (connection.raw().att_mtu() as usize).saturating_sub(3).min(packet.len());
+                            let payload_limit = (connection.raw().att_mtu() as usize)
+                                .saturating_sub(3)
+                                .min(packet.len());
                             while offset < response.frame.len() {
                                 let bytes = ekd01_app_protocol::fragment(
                                     &response.frame,
@@ -403,7 +448,9 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                     )
                     .await;
                     super::rpc::end_session(session);
-                    if let Some(window) = pairing_window { super::pairing::PairingControl::clear_passkey(window); }
+                    if let Some(window) = pairing_window {
+                        super::pairing::PairingControl::clear_passkey(window);
+                    }
                 }
                 #[allow(unreachable_code)]
                 Ok::<(), trouble_host::BleHostError<super::transport::TransportError>>(())

@@ -36,7 +36,8 @@ impl Timer {
     pub fn now() -> u32 {
         TIME.now() as u32
     }
-    /// Called only by the thread-mode executor, never by an IRQ or task poll.
+    /// Wake timers from GPT IRQ even while the background executor is busy.
+    /// Wakers only enqueue tasks; executors are never polled under this borrow.
     pub fn poll_deadlines() {
         let now = TIME.now();
         critical_section::with(|cs| {
@@ -49,6 +50,7 @@ impl Timer {
                 let ticks = TIME.ticks.borrow(cs);
                 ticks.set(ticks.get().wrapping_add(1));
             });
+            Self::poll_deadlines();
         }
     }
     pub fn enable_irq() {

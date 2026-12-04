@@ -15,8 +15,9 @@ mod localization;
 mod motor;
 mod odometer;
 mod preferences;
-mod remote;
 mod protocol;
+mod remote;
+mod scheduler;
 mod soc;
 mod storage;
 mod telemetry;
@@ -78,6 +79,7 @@ pub extern "C" fn firmware_main(magic: u32, inverse: u32, version: u32, trial: u
     }
     soc::memory::Memory::initialize_cache();
     soc::time::Timer::initialize_interrupts();
+    scheduler::initialize(|_| {});
     soc::time::Timer::enable_irq();
     static EXECUTOR: static_cell::StaticCell<embassy_executor::raw::Executor> =
         static_cell::StaticCell::new();
@@ -86,7 +88,7 @@ pub extern "C" fn firmware_main(magic: u32, inverse: u32, version: u32, trial: u
     spawner.spawn(watchdog_task().unwrap());
     spawner.spawn(application_task(spawner).unwrap());
     loop {
-        soc::time::Timer::poll_deadlines();
+        soc::DebugUart::flush_deferred();
         // This is the sole poll site, in thread mode. IRQs only enqueue work;
         // no task or interrupt may recursively poll this executor.
         unsafe { executor.poll() };
@@ -111,9 +113,11 @@ async fn application_task(spawner: embassy_executor::Spawner) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fault_report(kind: u32, lr: u32, status: u32) -> ! {
-    soc::DebugUart::hex("[FAULT] KIND", kind);
-    soc::DebugUart::hex("[FAULT] LR", lr);
-    soc::DebugUart::hex("[FAULT] SPSR", status);
+    use core::fmt::Write;
+    let _ = writeln!(
+        soc::FaultUart,
+        "[FAULT] KIND={kind:08X}\n[FAULT] LR={lr:08X}\n[FAULT] SPSR={status:08X}"
+    );
     loop {
         core::hint::spin_loop();
     }
@@ -136,7 +140,7 @@ pub extern "C" fn irq_dispatch() {
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     use core::fmt::Write;
-    let _ = writeln!(soc::DebugUart, "[PANIC] {info}");
+    let _ = writeln!(soc::FaultUart, "[PANIC] {info}");
     loop {
         core::hint::spin_loop();
     }

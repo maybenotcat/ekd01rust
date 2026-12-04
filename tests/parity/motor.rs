@@ -2,6 +2,12 @@
 pub mod bafang_can;
 #[path = "../../src/motor/client.rs"]
 pub mod client;
+#[cfg(test)]
+#[path = "../../src/motor/worker/commands.rs"]
+mod worker_commands;
+#[cfg(test)]
+#[path = "../../src/motor/worker/admission.rs"]
+mod worker_admission;
 #[path = "../../src/motor/bbs_fw/mod.rs"]
 pub mod bbs_fw;
 #[path = "../../src/motor/battery_info.rs"]

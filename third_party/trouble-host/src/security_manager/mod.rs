@@ -184,14 +184,24 @@ impl<P: PacketPool> TxPacket<P> {
     }
 }
 
+struct KeyPair {
+    secret_key: crypto::SecretKey,
+    public_key: crypto::PublicKey,
+}
+impl KeyPair {
+    fn new(rng: &mut ChaCha12Rng) -> Self {
+        let secret_key = crypto::SecretKey::new(rng);
+        let public_key = secret_key.public_key();
+        Self { secret_key, public_key }
+    }
+}
+
 /// Inner mutable state of the security manager
 struct Inner {
     /// Random generator
     rng: ChaCha12Rng,
     /// Persistent LESC keypair (generated once when RNG is seeded)
-    secret_key: crypto::SecretKey,
-    /// Corresponding public key
-    public_key: crypto::PublicKey,
+    keypair: Option<KeyPair>,
     /// Security manager data
     state: SecurityManagerData,
     /// State of an ongoing pairing
@@ -333,8 +343,8 @@ impl Inner {
         let mut ops = PairingOpsImpl {
             bonds,
             events,
-            secret_key: &self.secret_key,
-            public_key: &self.public_key,
+            secret_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.secret_key,
+            public_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.public_key,
             passkey: self.passkey,
             conn_handle: handle,
             connections,
@@ -401,8 +411,8 @@ impl Inner {
         let mut ops = PairingOpsImpl {
             bonds,
             events,
-            secret_key: &self.secret_key,
-            public_key: &self.public_key,
+            secret_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.secret_key,
+            public_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.public_key,
             passkey: self.passkey,
             conn_handle: handle,
             connections,
@@ -425,8 +435,8 @@ impl Inner {
             let mut ops = PairingOpsImpl {
                 bonds,
                 events,
-                secret_key: &self.secret_key,
-                public_key: &self.public_key,
+                secret_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.secret_key,
+                public_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.public_key,
                 passkey: self.passkey,
                 peer_identity: storage.peer_identity,
                 conn_handle: storage.handle,
@@ -458,8 +468,8 @@ impl Inner {
             let mut ops = PairingOpsImpl {
                 bonds,
                 events,
-                secret_key: &self.secret_key,
-                public_key: &self.public_key,
+                secret_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.secret_key,
+                public_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.public_key,
                 passkey: self.passkey,
                 peer_identity: storage.peer_identity,
                 connections,
@@ -525,6 +535,7 @@ impl Inner {
         connections: &ConnectionManager<'_, P>,
         storage: &mut ConnectionStorage<P::Packet>,
     ) {
+        let Some(keypair) = self.keypair.as_ref() else { return; };
         let has_bond = bonds.iter().any(|b| b.identity.match_identity(&storage.peer_identity));
         if has_bond {
             storage.bond_rejected = true;
@@ -541,8 +552,8 @@ impl Inner {
                 &mut PairingOpsImpl {
                     bonds,
                     events,
-                    secret_key: &self.secret_key,
-                    public_key: &self.public_key,
+                    secret_key: &keypair.secret_key,
+                    public_key: &keypair.public_key,
                     passkey: self.passkey,
                     peer_identity: storage.peer_identity,
                     connections,
@@ -589,8 +600,8 @@ impl Inner {
         let mut ops = PairingOpsImpl {
             bonds,
             events,
-            secret_key: &self.secret_key,
-            public_key: &self.public_key,
+            secret_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.secret_key,
+            public_key: &self.keypair.as_ref().ok_or(Error::InvalidState)?.public_key,
             passkey: self.passkey,
             conn_handle: handle,
             connections,
@@ -632,14 +643,13 @@ pub struct SecurityManager<'d> {
 impl<'d> SecurityManager<'d> {
     /// Create a new SecurityManager
     pub(crate) fn new(bonds: &'d RefCell<VecView<BondInformation>>) -> Self {
-        let mut rng = ChaCha12Rng::from_seed([0u8; 32]);
-        let secret_key = crypto::SecretKey::new(&mut rng);
-        let public_key = secret_key.public_key();
+        let rng = ChaCha12Rng::from_seed([0u8; 32]);
         Self {
             inner: RefCell::new(Inner {
                 rng,
-                secret_key,
-                public_key,
+                // Host startup seeds the RNG before accepting connections.
+                // Do not calculate a throwaway P-256 key from the zero seed.
+                keypair: None,
                 state: SecurityManagerData::new(),
                 pairing_sm: None,
                 finished_waker: WakerRegistration::new(),
@@ -675,10 +685,11 @@ impl<'d> SecurityManager<'d> {
 
     /// Seed the security manager's CSPRNG and regenerate the persistent LESC keypair.
     pub(crate) fn set_random_generator_seed(&self, random_seed: [u8; 32]) {
+        let mut rng = ChaCha12Rng::from_seed(random_seed);
+        let keypair = KeyPair::new(&mut rng);
         let mut inner = self.inner.borrow_mut();
-        inner.rng = ChaCha12Rng::from_seed(random_seed);
-        inner.secret_key = crypto::SecretKey::new(&mut inner.rng);
-        inner.public_key = inner.secret_key.public_key();
+        inner.rng = rng;
+        inner.keypair = Some(keypair);
     }
 
     /// Set the current local address
@@ -747,7 +758,8 @@ impl<'d> SecurityManager<'d> {
     pub(crate) fn get_local_oob_data(&self) -> pairing::OobData {
         let mut inner = self.inner.borrow_mut();
         let r = crypto::Nonce::new(&mut inner.rng);
-        let c = r.f4(inner.public_key.x(), inner.public_key.x(), 0);
+        let public_key = &inner.keypair.as_ref().expect("security RNG not seeded").public_key;
+        let c = r.f4(public_key.x(), public_key.x(), 0);
         pairing::OobData {
             random: r.0.to_le_bytes(),
             confirm: c.0.to_le_bytes(),
@@ -1326,17 +1338,29 @@ mod tests {
         let storage: &RefCell<[_]> = Box::leak(Box::new(RefCell::new([const { ConnectionStorage::new() }; 2])));
         let bond_storage: &RefCell<heapless::VecView<_>> =
             Box::leak(Box::new(RefCell::new(heapless::Vec::<BondInformation, 4>::new())));
-        Box::leak(Box::new(ConnectionManager::new(storage, bond_storage)))
+        let manager = Box::leak(Box::new(ConnectionManager::new(storage, bond_storage)));
+        // Match host startup: no pairing is processed before RNG seeding.
+        manager.security_manager.set_random_generator_seed([7; 32]);
+        manager
+    }
+
+    #[test]
+    fn keypair_is_created_only_after_controller_rng_seeding() {
+        let bonds = RefCell::new(heapless::Vec::<BondInformation, 1>::new());
+        let manager = SecurityManager::new(&bonds);
+        assert!(manager.inner.borrow().keypair.is_none());
+        manager.set_random_generator_seed([7; 32]);
+        let inner = manager.inner.borrow();
+        let keypair = inner.keypair.as_ref().unwrap();
+        assert_eq!(keypair.public_key, keypair.secret_key.public_key());
     }
 
     fn test_inner(peer_address: Address) -> Inner {
         let mut rng = ChaCha12Rng::from_seed([7; 32]);
-        let secret_key = crypto::SecretKey::new(&mut rng);
-        let public_key = secret_key.public_key();
+        let keypair = KeyPair::new(&mut rng);
         Inner {
             rng,
-            secret_key,
-            public_key,
+            keypair: Some(keypair),
             passkey: None,
             state: SecurityManagerData {
                 local_address: Some(Address::random([1, 2, 3, 4, 5, 6])),

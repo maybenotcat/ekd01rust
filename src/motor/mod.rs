@@ -8,4 +8,6 @@ pub mod mode;
 mod status;
 pub mod tongsheng;
 mod uart_support;
+#[cfg(target_arch = "arm")]
+pub mod worker;
 pub(crate) use uart_support::circumference as uart_wheel_circumference;

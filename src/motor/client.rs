@@ -15,7 +15,7 @@ use super::{
 use crate::preferences::Settings;
 use alloc::boxed::Box;
 
-pub trait MotorBackend {
+pub trait MotorBackend: Send {
     /// One-shot adoption of a backend's configured startup level by the UI.
     fn take_startup_assist(&mut self) -> Option<u8> {
         None
@@ -51,10 +51,10 @@ pub trait MotorBackend {
     fn service(&mut self, now: u32, key: &mut dyn FnMut(u8));
 }
 
-pub struct MotorClient {
+pub struct MotorOwner {
     backend: Box<dyn MotorBackend>,
 }
-impl MotorClient {
+impl MotorOwner {
     pub fn take_startup_assist(&mut self) -> Option<u8> {
         self.backend.take_startup_assist()
     }
@@ -131,6 +131,12 @@ impl MotorClient {
         self.backend.service(now, &mut key);
     }
 }
+
+// Host protocol tests exercise the owner directly with a substituted UART.
+#[cfg(not(target_arch = "arm"))]
+pub type MotorClient = MotorOwner;
+#[cfg(target_arch = "arm")]
+pub use super::worker::MotorClient;
 
 impl MotorBackend for CanMotorClient {
     fn status(&self) -> &BikeStatus {

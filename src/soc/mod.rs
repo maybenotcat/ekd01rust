@@ -51,27 +51,76 @@ pub mod display {
 use core::fmt;
 
 pub struct DebugUart;
+static DEFERRED_LOG: critical_section::Mutex<core::cell::RefCell<heapless::Deque<u8, 4096>>> =
+    critical_section::Mutex::new(core::cell::RefCell::new(heapless::Deque::new()));
+static DROPPED_LOG_BYTES: critical_section::Mutex<core::cell::Cell<u32>> =
+    critical_section::Mutex::new(core::cell::Cell::new(0));
 impl DebugUart {
     fn put(byte: u8) -> bool {
         mt2502_hal::debug_uart::Uart1::put(byte)
     }
     pub fn log(text: &str) {
-        critical_section::with(|_| {
-            for byte in text.bytes() {
-                if byte == b'\n' && !Self::put(b'\r') {
-                    break;
+        if crate::scheduler::in_motor_context() {
+            // Motor service must not wait for UART1 while UART3/BTIF need IRQs.
+            critical_section::with(|cs| {
+                let mut queue = DEFERRED_LOG.borrow(cs).borrow_mut();
+                for byte in text.bytes() {
+                    if queue.push_back(byte).is_err() {
+                        let dropped = DROPPED_LOG_BYTES.borrow(cs);
+                        dropped.set(dropped.get().saturating_add(1));
+                    }
                 }
-                if !Self::put(byte) {
-                    break;
-                }
+            });
+            return;
+        }
+        Self::write_immediate(text);
+    }
+    fn write_immediate(text: &str) {
+        // Only background code writes UART1 during normal operation. Priority
+        // logs are queued, so IRQs need not be masked while bytes leave the FIFO.
+        for byte in text.bytes() {
+            if byte == b'\n' && !Self::put(b'\r') {
+                break;
             }
+            if !Self::put(byte) {
+                break;
+            }
+        }
+    }
+    pub fn flush_deferred() {
+        let dropped = critical_section::with(|cs| DROPPED_LOG_BYTES.borrow(cs).replace(0));
+        if dropped != 0 {
+            Self::hex("[LOG] DROPPED_BYTES", dropped);
+        }
+        let mut bytes = [0; 128];
+        let count = critical_section::with(|cs| {
+            let mut queue = DEFERRED_LOG.borrow(cs).borrow_mut();
+            let mut count = 0;
+            while count < bytes.len() {
+                let Some(byte) = queue.pop_front() else {
+                    break;
+                };
+                bytes[count] = byte;
+                count += 1;
+            }
+            count
         });
+        if let Ok(text) = core::str::from_utf8(&bytes[..count]) {
+            Self::log(text);
+        }
     }
     pub fn hex(name: &str, value: u32) {
         use fmt::Write;
-        critical_section::with(|_| {
-            let _ = writeln!(Self, "{name}={value:08X}");
-        });
+        let _ = writeln!(Self, "{name}={value:08X}");
+    }
+}
+
+/// Crash reports bypass the deferred queue even if the motor executor panics.
+pub struct FaultUart;
+impl fmt::Write for FaultUart {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        critical_section::with(|_| DebugUart::write_immediate(text));
+        Ok(())
     }
 }
 impl fmt::Write for DebugUart {

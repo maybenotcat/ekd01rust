@@ -97,14 +97,7 @@ impl Application {
         backlight.set_level(model.preferences.settings.brightness);
         let now = Timer::now();
         let buttons = Buttons::initialize(now);
-        let mut motor = MotorClient::configured(now, &preferences.settings);
-        motor.restore_trip(preferences.trip_m);
-        motor.controls(
-            model.preferences.settings.levels,
-            0,
-            false,
-            model.preferences.settings.power_mode,
-        );
+        let motor = MotorClient::configured(now, &preferences.settings, preferences.trip_m);
         BluetoothControl::set_enabled(model.preferences.settings.bluetooth);
         spawner.spawn(bluetooth_task(bus.clone(), bonds.clone()).unwrap());
         DebugUart::log("[UI] APPLICATION_READY\n");
@@ -428,6 +421,9 @@ impl Application {
         }
         if !self.motor.status().stopped {
             self.motor.force_stop();
+            if !self.motor.status().stopped {
+                return;
+            }
         }
         let saved = self.save();
         self.power.save_finished(saved);
