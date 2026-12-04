@@ -1,6 +1,7 @@
 //! One owner for bbs-fw riding commands, configuration transactions and events.
 use super::{
     codec::{Command, Query, Received, Reply},
+    range::{Context as RangeContext, RangeTelemetry, temperature_available},
     settings::{Configuration, Field, Parameter},
     state::{Operation, RangeMode, State, View},
     transport::{Outcome, Transport},
@@ -41,6 +42,10 @@ pub struct BbsFwClient {
     wheel: u16,
     walk: bool,
     range_mode: RangeMode,
+    range_telemetry: RangeTelemetry,
+    range_request: Option<RangeContext>,
+    range_lights: bool,
+    range_config_trusted: bool,
     assist_dirty: bool,
     startup_pending: bool,
     startup_assist: Option<u8>,
@@ -99,6 +104,10 @@ impl BbsFwClient {
             wheel: settings.uart_wheel_x10,
             walk: false,
             range_mode: settings.bbs_range_mode,
+            range_telemetry: RangeTelemetry::new(settings.bbs_range_mode),
+            range_request: None,
+            range_lights: false,
+            range_config_trusted: false,
             assist_dirty: true,
             startup_pending: true,
             startup_assist: None,
@@ -127,9 +136,27 @@ impl BbsFwClient {
     pub fn view(&self) -> &View {
         &self.view
     }
-    pub fn set_range_mode(&mut self, mode: RangeMode) {
-        self.range_mode = mode;
+    fn invalidate_range_config(&mut self, now: u32) {
+        self.range_config_trusted = false;
+        self.range_telemetry.set_mode(self.range_mode);
+        self.range_request = None;
         self.view.range_value = None;
+        self.publish_range_telemetry(now);
+        self.publish_electric(now);
+        self.publish_battery(now);
+    }
+    pub fn set_range_mode(&mut self, mode: RangeMode) {
+        if self.range_mode == mode {
+            return;
+        }
+        self.range_mode = mode;
+        self.range_telemetry.set_mode(mode);
+        self.range_request = None;
+        self.view.range_value = None;
+        self.refresh[6] = self.now;
+        self.publish_range_telemetry(self.now);
+        self.publish_electric(self.now);
+        self.publish_battery(self.now);
     }
     pub fn request(&mut self, operation: Operation, now: u32) -> RequestResult {
         if self.status.stop_requested {
@@ -176,6 +203,10 @@ impl BbsFwClient {
             Operation::Calibrate(_) => return RequestResult::Invalid,
             Operation::Log(enabled) => Command::Log(enabled),
         };
+        if matches!(command, Command::WriteConfig(_) | Command::ResetConfig) {
+            // The motor can apply changes before its ACK, even if readback fails.
+            self.invalidate_range_config(now);
+        }
         self.operation = Some(command);
         self.view.state = State::Queued;
         RequestResult::Accepted
@@ -183,6 +214,50 @@ impl BbsFwClient {
     fn begin(&mut self, command: Command, now: u32) -> bool {
         if !self.transport.start(command, now) {
             return false;
+        }
+        if matches!(command, Command::WriteConfig(_) | Command::ResetConfig) {
+            // An earlier queued read may have completed since request admission.
+            self.invalidate_range_config(now);
+        }
+        if command == Command::Read(Query::Range) {
+            let temperature_available =
+                self.view
+                    .config
+                    .zip(self.view.firmware)
+                    .is_some_and(|(config, firmware)| {
+                        temperature_available(config, firmware.controller)
+                    });
+            if !self.range_config_trusted
+                || (self.range_mode == RangeMode::Temperature && !temperature_available)
+            {
+                self.range_request = None;
+                self.status.tx = self.status.tx.wrapping_add(1);
+                return true;
+            }
+            let imperial = match self
+                .view
+                .config
+                .and_then(|c| c.get(Parameter::global(Field::Units)))
+            {
+                Some(0) => Some(false),
+                Some(1) => Some(true),
+                _ => None,
+            };
+            self.range_request = Some(RangeContext {
+                mode: self.range_mode,
+                imperial,
+                // A lights command can select Sport instead of changing the
+                // motor's lights_state. Only trust Range as actual current when
+                // the loaded configuration makes that command unambiguous.
+                lights: self.range_lights
+                    && self.view.config.is_some_and(|c| {
+                        c.get(Parameter::global(Field::LightsMode)) == Some(0)
+                            && matches!(
+                                c.get(Parameter::global(Field::ModeSelection)),
+                                Some(0 | 1 | 13)
+                            )
+                    }),
+            });
         }
         self.status.tx = self.status.tx.wrapping_add(1);
         true
@@ -221,6 +296,26 @@ impl BbsFwClient {
                     self.need_config = false;
                     return;
                 }
+                if !self.range_config_trusted
+                    || self.view.config.is_some_and(|old| {
+                        [
+                            Field::Units,
+                            Field::LightsMode,
+                            Field::ModeSelection,
+                            Field::TemperatureSensors,
+                        ]
+                        .into_iter()
+                        .any(|field| {
+                            old.get(Parameter::global(field))
+                                != config.get(Parameter::global(field))
+                        })
+                    })
+                {
+                    self.range_telemetry.set_mode(self.range_mode);
+                    self.range_request = None;
+                    self.view.range_value = None;
+                    self.refresh[6] = now;
+                }
                 if self.startup_pending {
                     if let Some(level @ 0..=9) = config.get(Parameter::global(Field::StartupLevel))
                     {
@@ -239,6 +334,7 @@ impl BbsFwClient {
                     }
                 }
                 self.view.config = Some(config);
+                self.range_config_trusted = true;
                 self.need_config = false;
                 if let Some(expected) = self.expected.take() {
                     self.view.state = if config != expected {
@@ -303,9 +399,7 @@ impl BbsFwClient {
                 );
             }
             Reply::Current(current) => {
-                self.status.telemetry.current = current;
-                self.current_tick = Some(now);
-                self.publish_electric(now);
+                self.range_telemetry.record_current(current, now);
             }
             Reply::Voltage(decivolts) => {
                 self.status.telemetry.voltage = decivolts.saturating_mul(10);
@@ -313,7 +407,6 @@ impl BbsFwClient {
                 self.status.mcu_voltage_mv = decivolts as u32 * 100;
                 self.status.mcu_voltage_tick = now;
                 self.status.mcu_voltage_valid = true;
-                self.publish_electric(now);
             }
             Reply::Charge(percent) => {
                 let t = &mut self.status.telemetry;
@@ -343,15 +436,36 @@ impl BbsFwClient {
                 }
             }
             Reply::Range(value) => {
-                self.view.range_value = Some(value);
-                self.view.range_received = now;
-                self.last_range_tick = now;
+                if let Some(context) = self.range_request.take() {
+                    self.range_telemetry.record_range(context, value, now);
+                    self.view.range_value = Some(value);
+                    self.view.range_received = now;
+                    self.last_range_tick = now;
+                }
             }
             Reply::Moving(_) => {}
         }
+        self.publish_range_telemetry(now);
+        self.publish_electric(now);
         self.publish_battery(now);
     }
+    fn publish_range_telemetry(&mut self, now: u32) {
+        let telemetry = &mut self.status.telemetry;
+        telemetry.controller_temperature_tick = None;
+        if let Some((celsius, received)) = self.range_telemetry.controller_temperature(now) {
+            telemetry.controller_c = celsius;
+            telemetry.controller_temperature_tick = Some(received);
+        }
+        self.current_tick =
+            self.range_telemetry
+                .current(now, self.status.lights)
+                .map(|(current, received)| {
+                    telemetry.current = current;
+                    received
+                });
+    }
     fn publish_electric(&mut self, now: u32) {
+        self.status.telemetry.valid &= !2;
         if let (Some(current), Some(voltage)) = (self.current_tick, self.voltage_tick) {
             if now.wrapping_sub(current) < 384 && now.wrapping_sub(voltage) < 384 {
                 let t = &mut self.status.telemetry;
@@ -400,8 +514,11 @@ impl BbsFwClient {
             Outcome::Received(Received::Invalid) => {
                 self.status.malformed = self.status.malformed.wrapping_add(1)
             }
-            Outcome::Sent(Command::Lights(false)) if self.status.stop_requested => {
-                self.stop_sent = Some(now)
+            Outcome::Sent(Command::Lights(enabled)) => {
+                self.range_lights = enabled;
+                if !enabled && self.status.stop_requested {
+                    self.stop_sent = Some(now);
+                }
             }
             Outcome::Sent(_) => {}
             Outcome::Timeout(command) => {
@@ -561,6 +678,9 @@ impl MotorBackend for BbsFwClient {
             }
         }
         self.status.uart_errors = self.uart.errors();
+        self.publish_range_telemetry(now);
+        self.publish_electric(now);
+        self.publish_battery(now);
         if let Some(outcome) = self.transport.service(&mut self.uart, now) {
             self.outcome(outcome, now);
         }

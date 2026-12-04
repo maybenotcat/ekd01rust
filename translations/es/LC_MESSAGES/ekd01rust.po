@@ -419,6 +419,10 @@ msgstr "Corriente de batería"
 msgid "Temperature"
 msgstr "Temperatura"
 
+#: ui/bbs-settings.slint
+msgid "Controller temperature"
+msgstr "Temperatura del controlador"
+
 #: ui/battery.slint
 msgid "Remaining capacity"
 msgstr "Capacidad restante"

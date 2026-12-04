@@ -127,7 +127,7 @@ export global BbsText {
         if (id==22) {return n==0 ? @tr("Disabled") : n==1 ? @tr("All levels") : @tr("Standard only");}
         if (id==26) {return n==0 ? @tr("Speed") : n==1 ? @tr("Temperature") : n==2 ? @tr("Requested current") : @tr("Charge");}
         if (id==27) {return n==0 ? @tr("Off") : n==1 ? @tr("Standard") : n==2 ? @tr("Lights") : n==13 ? @tr("Brake at startup") : "PAS\{n - 3} + " + @tr("Lights");}
-        if (id==42) {return n==0 ? @tr("Unknown") : n==1 ? @tr("Temperature") : n==2 ? @tr("Current") : @tr("Disabled");}
+        if (id==42) {return n==0 ? @tr("Unknown") : n==1 ? @tr("Controller temperature") : n==2 ? @tr("Current") : @tr("Disabled");}
         if (id==43) {return n==0 ? @tr("Standard") : @tr("Sport");}
         return "\{n}";
     }

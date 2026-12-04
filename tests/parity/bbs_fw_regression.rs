@@ -542,6 +542,7 @@ struct Peer {
     error: u8,
     assists: Vec<u8>,
     drop_config: bool,
+    range: Option<u16>,
 }
 impl Peer {
     fn new() -> Self {
@@ -562,6 +563,7 @@ impl Peer {
             error: 1,
             assists: Vec::new(),
             drop_config: false,
+            range: Some(30),
         }
     }
     fn checked(&mut self, mut data: Vec<u8>) {
@@ -644,7 +646,11 @@ impl Peer {
                 (0x11, 0x20) => self.rx.extend([0, 100, 132]),
                 (0x11, 0x24) => self.checked(vec![2, 8]), // 52.0 V
                 (0x11, 0x31) => self.rx.extend([0x31, 0x31]),
-                (0x11, 0x22) => self.checked(vec![0, 30]),
+                (0x11, 0x22) => {
+                    if let Some(raw) = self.range {
+                        self.checked(raw.to_be_bytes().to_vec());
+                    }
+                }
                 (0x16, 0x0b) => self.assists.push(packet[2]),
                 (0x16, _) => {}
                 _ => panic!("Unhandled request {:?}", packet),
@@ -719,6 +725,173 @@ fn startup_preserves_every_native_level_with_each_display_table() {
             );
         }
     }
+}
+
+#[test]
+fn range_temperature_updates_only_controller_telemetry_and_ble_validity() {
+    use crate::motor::{bbs_fw::state::RangeMode, client::MotorBackend, mode::MotorProtocol};
+    let mut p = Peer::new();
+    p.config
+        .set(Parameter::global(Field::TemperatureSensors), 1, 1);
+    p.range = Some(47);
+    p.until(State::Ready);
+    p.client.set_range_mode(RangeMode::Temperature);
+    for _ in 0..1000 {
+        p.tick();
+        if p.client
+            .status()
+            .telemetry
+            .controller_temperature_fresh(p.now)
+        {
+            break;
+        }
+    }
+    let t = &p.client.status().telemetry;
+    assert!(t.controller_temperature_fresh(p.now));
+    assert_eq!(t.controller_c, 47);
+    assert!(!t.motor_temperature_fresh(p.now));
+    assert!(!t.range_fresh(p.now));
+    let packet = crate::bluetooth::app_telemetry::encode(
+        p.client.status(),
+        &Default::default(),
+        p.now,
+        0,
+        false,
+        MotorProtocol::BbsFw,
+    );
+    let flags = u32::from_le_bytes(packet[4..8].try_into().unwrap());
+    assert_ne!(flags & (1 << 8), 0);
+    assert_eq!(flags & ((1 << 7) | (1 << 5)), 0);
+    assert_eq!(i16::from_le_bytes(packet[42..44].try_into().unwrap()), 47);
+
+    p.range = None;
+    for _ in 0..500 {
+        p.tick();
+    }
+    assert!(
+        !p.client
+            .status()
+            .telemetry
+            .controller_temperature_fresh(p.now)
+    );
+    p.client.set_range_mode(RangeMode::Disabled);
+    assert_eq!(
+        p.client.status().telemetry.controller_temperature_tick,
+        None
+    );
+    assert_eq!(p.client.view().range_value, None);
+}
+
+#[test]
+fn range_temperature_respects_motor_units_and_does_not_accept_a_previous_mode_reply() {
+    use crate::motor::{bbs_fw::state::RangeMode, client::MotorBackend};
+    let mut p = Peer::new();
+    p.config
+        .set(Parameter::global(Field::TemperatureSensors), 1, 1);
+    p.config.set(Parameter::global(Field::Units), 1, 1);
+    p.range = Some(166); // The motor's imperial encoding of 40 C.
+    p.until(State::Ready);
+    p.client.set_range_mode(RangeMode::Temperature);
+    for _ in 0..1000 {
+        p.tick();
+        if p.client
+            .status()
+            .telemetry
+            .controller_temperature_fresh(p.now)
+        {
+            break;
+        }
+    }
+    assert_eq!(p.client.status().telemetry.controller_c, 40);
+    assert!(
+        p.client
+            .status()
+            .telemetry
+            .controller_temperature_fresh(p.now)
+    );
+
+    p.client.set_range_mode(RangeMode::Disabled);
+    p.client.set_range_mode(RangeMode::Temperature);
+    let old_count = crate::soc::bridge_uart::output().len();
+    for _ in 0..1000 {
+        p.tick();
+        if crate::soc::bridge_uart::output()[old_count..]
+            .iter()
+            .any(|bytes| bytes == &[0x11, 0x22, 0x33])
+        {
+            break;
+        }
+    }
+    assert!(
+        !p.rx.is_empty(),
+        "The old Range response must still be in flight"
+    );
+    p.client.set_range_mode(RangeMode::Current);
+    for _ in 0..3 {
+        p.tick();
+    }
+    assert_eq!(p.client.view().range_value, None);
+    assert_eq!(
+        p.client.status().telemetry.controller_temperature_tick,
+        None
+    );
+}
+
+#[test]
+fn range_current_enriches_measured_telemetry_but_never_uses_requested_current() {
+    use crate::motor::{bbs_fw::state::RangeMode, client::MotorBackend};
+    let mut p = Peer::new();
+    p.range = Some(123);
+    p.until(State::Ready);
+    p.client.set_range_mode(RangeMode::Current);
+    p.client.controls(5, 0, true, 0);
+    for _ in 0..1000 {
+        p.tick();
+        if p.client.status().telemetry.current == 1230 {
+            break;
+        }
+    }
+    let t = &p.client.status().telemetry;
+    assert!(t.electric_fresh(p.now));
+    assert_eq!(t.current, 1230);
+    assert_eq!(t.controller_temperature_tick, None);
+    assert_eq!(t.motor_temperature_tick, None);
+    assert_eq!(
+        p.client
+            .status()
+            .battery_info
+            .measurements
+            .unwrap()
+            .value
+            .current_ma,
+        Some(12300)
+    );
+
+    p.client.controls(5, 0, false, 0);
+    p.tick();
+    assert_eq!(
+        p.client.status().telemetry.current,
+        1000,
+        "Use the separate actual-current reply while Range reports the requested current"
+    );
+    p.client.set_range_mode(RangeMode::Disabled);
+    assert_eq!(p.client.status().telemetry.current, 1000);
+}
+
+#[test]
+fn lights_used_for_sport_selection_do_not_make_range_a_measured_current() {
+    use crate::motor::{bbs_fw::state::RangeMode, client::MotorBackend};
+    let mut p = Peer::new();
+    p.config.set(Parameter::global(Field::ModeSelection), 2, 1);
+    p.range = Some(380);
+    p.until(State::Ready);
+    p.client.set_range_mode(RangeMode::Current);
+    p.client.controls(5, 0, true, 0);
+    for _ in 0..1000 {
+        p.tick();
+    }
+    assert_eq!(p.client.view().range_value, Some(380));
+    assert_eq!(p.client.status().telemetry.current, 1000);
 }
 
 #[test]
@@ -953,4 +1126,103 @@ fn protocol_specific_menu_opens_without_can_parameter_blocks_or_neutral_checks()
     assert!(model.bbs.rows().iter().all(|r| r.value.is_none()));
     model.bbs.step(power());
     assert!(!model.bbs.editing);
+}
+#[test]
+fn range_disabled_sensors_are_unavailable() {
+    use crate::motor::{bbs_fw::state::RangeMode, client::MotorBackend};
+    let mut p = Peer::new();
+    assert_eq!(
+        p.config.get(Parameter::global(Field::TemperatureSensors)),
+        Some(0)
+    );
+    p.range = Some(0);
+    p.until(State::Ready);
+    p.client.set_range_mode(RangeMode::Temperature);
+    for _ in 0..1000 {
+        p.tick();
+    }
+    assert!(
+        !p.client
+            .status()
+            .telemetry
+            .controller_temperature_fresh(p.now),
+        "No enabled sensor, but telemetry reports {:?} C",
+        p.client.status().telemetry.controller_c
+    );
+    assert_eq!(p.client.view().range_value, None);
+
+    // A real zero is available when a supported sensor is enabled.
+    p.config
+        .set(Parameter::global(Field::TemperatureSensors), 1, 1);
+    assert_eq!(
+        p.client.request(Operation::Read, p.now),
+        RequestResult::Accepted
+    );
+    p.until(State::Ready);
+    for _ in 0..600 {
+        p.tick();
+    }
+    assert!(
+        p.client
+            .status()
+            .telemetry
+            .controller_temperature_fresh(p.now)
+    );
+    assert_eq!(p.client.status().telemetry.controller_c, 0);
+}
+
+#[test]
+fn range_units_not_trusted_after_failed_readback() {
+    use crate::motor::{bbs_fw::state::RangeMode, client::MotorBackend};
+    let mut p = Peer::new();
+    p.config
+        .set(Parameter::global(Field::TemperatureSensors), 1, 1);
+    p.range = Some(20);
+    p.until(State::Ready);
+    p.client.set_range_mode(RangeMode::Temperature);
+    for _ in 0..400 {
+        p.tick();
+    }
+    let mut config = p.config;
+    config.set(Parameter::global(Field::Units), 1, 1);
+    p.drop_config = true;
+    p.range = Some(108); // Motor's imperial Range encoding for 20 C.
+    assert_eq!(
+        p.client.request(
+            Operation::Write {
+                config,
+                revision: 1
+            },
+            p.now
+        ),
+        RequestResult::Accepted
+    );
+    p.until(State::Timeout);
+    assert_eq!(p.config.get(Parameter::global(Field::Units)), Some(1));
+    assert_eq!(
+        p.client
+            .view()
+            .config
+            .unwrap()
+            .get(Parameter::global(Field::Units)),
+        Some(0)
+    );
+    for _ in 0..600 {
+        p.tick();
+    }
+    let t = &p.client.status().telemetry;
+    assert!(!t.controller_temperature_fresh(p.now));
+    assert_eq!(p.client.view().range_value, None);
+    p.drop_config = false;
+    assert_eq!(
+        p.client.request(Operation::Read, p.now),
+        RequestResult::Accepted
+    );
+    p.until(State::Verified);
+    for _ in 0..600 {
+        p.tick();
+    }
+    let t = &p.client.status().telemetry;
+    assert!(t.controller_temperature_fresh(p.now));
+    assert_eq!(t.controller_c, 20);
 }

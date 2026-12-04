@@ -545,6 +545,10 @@ msgstr ""
 msgid "Temperature"
 msgstr ""
 
+#: ui/bbs-settings.slint
+msgid "Controller temperature"
+msgstr ""
+
 #: ui/battery.slint
 msgid "Remaining capacity"
 msgstr ""

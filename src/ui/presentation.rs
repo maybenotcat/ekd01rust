@@ -626,34 +626,25 @@ impl Presenter<'_> {
                             .view
                             .range_value
                             .filter(|_| self.now.wrapping_sub(editor.view.range_received) < 384)
-                            .map(|raw| {
+                            .and_then(|raw| {
                                 use crate::motor::bbs_fw::{
+                                    range::{temperature_celsius, current_hundredths},
                                     settings::{Field, Parameter},
                                     state::RangeMode,
                                 };
-                                let imperial = editor
+                                let imperial = match editor
                                     .view
                                     .config
                                     .and_then(|c| c.get(Parameter::global(Field::Units)))
-                                    == Some(1);
+                                {
+                                    Some(0) => Some(false),
+                                    Some(1) => Some(true),
+                                    _ => None,
+                                };
                                 match editor.range {
-                                    RangeMode::Temperature => format!(
-                                        "{} C",
-                                        if imperial {
-                                            (raw as i32 * 100 - 5050) / 290
-                                        } else {
-                                            raw as i32
-                                        }
-                                    ),
-                                    RangeMode::Current => {
-                                        let n = if imperial {
-                                            raw as u32 * 100 / 161
-                                        } else {
-                                            raw as u32
-                                        };
-                                        format!("{}.{} A", n / 10, n % 10)
-                                    }
-                                    _ => format!("{raw}"),
+                                    RangeMode::Temperature => temperature_celsius(raw, imperial?).map(|c| format!("{c} C")),
+                                    RangeMode::Current => current_hundredths(raw, imperial?).map(|n| format!("{}.{} A", n / 100, n % 100 / 10)),
+                                    _ => Some(format!("{raw}")),
                                 }
                             }),
                     }

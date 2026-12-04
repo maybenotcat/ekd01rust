@@ -544,6 +544,10 @@ msgstr "Ток батареи"
 msgid "Temperature"
 msgstr "Температура"
 
+#: ui/bbs-settings.slint
+msgid "Controller temperature"
+msgstr "Температура контроллера"
+
 #: ui/battery.slint
 msgid "Remaining capacity"
 msgstr "Оставшаяся ёмкость"
