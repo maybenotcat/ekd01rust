@@ -16,6 +16,7 @@ export enum MenuPage {
     speed,
     start,
     service,
+    bluetooth,
 }
 export enum MenuItem {
     display,
@@ -69,6 +70,7 @@ export enum MenuItem {
     battery-source,
     motor-protocol,
     bbs-settings,
+    bluetooth-settings,
 }
 
 export enum StatusCode {
@@ -95,6 +97,7 @@ export struct DisplayValue {
     flag: bool,
 }
 export struct MenuEntry { kind: MenuItem, value: DisplayValue }
+export struct ClientRow { address: string, connected: bool }
 export enum StatisticKind { trip, range, cadence, battery, motor, controller }
 export struct Statistic { kind: StatisticKind, value: DisplayValue }
 

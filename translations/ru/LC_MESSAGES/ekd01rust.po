@@ -974,3 +974,15 @@ msgstr "Отменить обновление"
 
 msgid "Discard staged update?"
 msgstr "Удалить обновление?"
+
+msgid "Connected"
+msgstr "Подключён"
+
+msgid "No paired clients"
+msgstr "Нет сохранённых клиентов"
+
+msgid "Revoke client"
+msgstr "Удалить клиента"
+
+msgid "Cancel"
+msgstr "Отмена"

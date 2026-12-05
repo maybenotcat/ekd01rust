@@ -1,6 +1,9 @@
 import { ClassicDashboard } from "classic.slint";
 import { StandardDashboard } from "standard.slint";
 import { SettingsPage } from "settings.slint";
+import { PairingPage, PairedClientsPage } from "bluetooth.slint";
+import { ClientRow } from "types.slint";
+export { ClientRow } from "types.slint";
 import { RidePage } from "ride.slint";
 import { InformationPage } from "information.slint";
 import { BatteryPage } from "battery.slint";
@@ -37,10 +40,10 @@ export component Dashboard inherits Window {
     in property <bool> update-confirm;
     in property <bool> update-failed;
     in property <bool> clients-confirm;
+    in property <int> clients-confirm-selected;
     in property <bool> clients-failed;
-    in property <bool> clients-back;
-    in property <string> clients-position;
-    in property <string> clients-address;
+    in property <int> clients-selected;
+    in property <[ClientRow]> clients-rows;
     in property <string> build-id: "0123456789abcdef";
     in property <string> hardware: "CAN";
     in property <string> git-commit: "7adae99";
@@ -155,40 +158,12 @@ export component Dashboard inherits Window {
             Text { text: root.update-confirm ? @tr("Discard staged update?") : ""; color: white; font-size: 17px; horizontal-alignment: center; }
         }
     }
-    if root.clients-active: Rectangle {
-        background: #0b1220;
-        VerticalLayout {
-            padding: 16px; spacing: 12px;
-            Text { text: @tr("Paired clients"); color: white; font-size: 22px; horizontal-alignment: center; }
-            Text { text: root.clients-position; color: white; font-size: 16px; horizontal-alignment: center; }
-            Text { text: root.clients-back ? @tr("Back") : root.clients-address; color: white; font-size: 22px; horizontal-alignment: center; }
-            Text {
-                text: root.clients-failed ? @tr("Client operation failed") : root.clients-confirm ? @tr("Revoke this client?") : "";
-                color: root.clients-failed ? #ff7373 : white;
-                font-size: 17px; horizontal-alignment: center; wrap: word-wrap;
-            }
-        }
+    if root.clients-active: PairedClientsPage {
+        clients: root.clients-rows; selected: root.clients-selected;
+        confirm: root.clients-confirm; confirm-selected: root.clients-confirm-selected;
+        failed: root.clients-failed;
     }
-    if root.pairing-active: Rectangle {
-        background: #0b1220;
-        VerticalLayout {
-            padding: 16px;
-            spacing: 12px;
-            Text { text: @tr("Pair device"); color: white; font-size: 22px; horizontal-alignment: center; }
-            Text {
-                text: root.pairing-code != "" ? root.pairing-code :
-                    root.pairing-state == 5 ? @tr("Bluetooth failed") :
-                    root.pairing-state == 2 ? @tr("Waiting for phone") :
-                    root.pairing-state == 3 ? @tr("Phone connected") : @tr("Bluetooth starting");
-                color: white; font-size: root.pairing-code == "" ? 20px : 42px;
-                horizontal-alignment: center;
-            }
-            Text {
-                text: root.pairing-code != "" ? @tr("Enter this code on your phone") :
-                    root.pairing-state == 5 ? @tr("Turn Bluetooth off and on") :
-                    @tr("The code appears when your phone pairs"); color: white;
-                font-size: 15px; horizontal-alignment: center; wrap: word-wrap;
-            }
-        }
+    if root.pairing-active: PairingPage {
+        code: root.pairing-code; state: root.pairing-state;
     }
 }

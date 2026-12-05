@@ -1,0 +1,98 @@
+import { PageFrame } from "components.slint";
+import { SettingRow } from "settings.slint";
+import { ClientRow } from "types.slint";
+import "../assets/NotoSans-Regular.ttf";
+import "../assets/EKD01Speed.ttf";
+
+export component PairingPage inherits PageFrame {
+    in property <string> code: "123456";
+    in property <int> state: 3;
+    title: @tr("Pair device");
+    Rectangle {
+        x: 8px; y: 36px; width: 304px; height: 138px;
+        background: #1c2939; border-radius: 6px;
+        Text {
+            x: 12px; y: 8px; width: 280px; height: 20px;
+            text: root.state == 5 ? @tr("Bluetooth failed") :
+                root.state == 2 ? @tr("Waiting for phone") :
+                root.state == 3 ? @tr("Phone connected") : @tr("Bluetooth starting");
+            color: root.state == 5 ? #ff7373 : white;
+            font-size: 14px; horizontal-alignment: center; vertical-alignment: center;
+        }
+        Text {
+            x: 12px; y: 28px; width: 280px; height: 64px;
+            text: root.code != "" ? root.code : "------";
+            font-family: "EKD01 Speed"; font-size: 58px;
+            color: white; horizontal-alignment: center; vertical-alignment: center;
+        }
+        Text {
+            x: 12px; y: 96px; width: 280px; height: 36px;
+            text: root.code != "" ? @tr("Enter this code on your phone") :
+                root.state == 5 ? @tr("Turn Bluetooth off and on") :
+                @tr("The code appears when your phone pairs");
+            color: white; font-size: 14px; horizontal-alignment: center;
+            vertical-alignment: center; wrap: word-wrap;
+        }
+    }
+    SettingRow { x: 8px; y: 180px; label: @tr("Back"); selected: true; }
+}
+
+export component PairedClientsPage inherits PageFrame {
+    in property <[ClientRow]> clients: [
+        { address: "02:11:22:33:44:55", connected: true },
+        { address: "02:66:77:88:99:AA", connected: false },
+    ];
+    in property <int> selected;
+    in property <bool> confirm;
+    in property <int> confirm-selected: 1;
+    in property <bool> failed;
+    private property <int> first-visible: floor(root.selected / 5) * 5;
+    title: @tr("Paired clients");
+    status-error: root.failed;
+    status: root.failed ? @tr("Client operation failed") :
+        root.confirm ? "" : "\{root.selected + 1} / \{root.clients.length + 1}";
+
+    if !root.confirm: Rectangle {
+        background: transparent;
+        for client[index] in root.clients: SettingRow {
+            visible: index >= root.first-visible && index < root.first-visible + 5;
+            x: 8px; y: 36px + (index - root.first-visible) * 36px;
+            label: client.address;
+            value: client.connected ? @tr("Connected") : ">";
+            selected: index == root.selected;
+        }
+        if root.clients.length == 0: Rectangle {
+            x: 8px; y: 36px; width: 304px; height: 62px;
+            background: #1c2939; border-radius: 5px;
+            Text {
+                width: parent.width; height: parent.height;
+                text: root.failed ? @tr("Client operation failed") : @tr("No paired clients");
+                color: white; font-size: 14px; horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+        SettingRow {
+            visible: root.clients.length >= root.first-visible && root.clients.length < root.first-visible + 5;
+            x: 8px; y: root.clients.length == 0 ? 108px : 36px + (root.clients.length - root.first-visible) * 36px;
+            label: @tr("Back"); selected: root.selected == root.clients.length;
+        }
+    }
+    if root.confirm: Rectangle {
+        background: transparent;
+        Rectangle {
+            x: 8px; y: 36px; width: 304px; height: 94px;
+            background: #1c2939; border-radius: 6px;
+            Text {
+                x: 12px; y: 10px; width: 280px; height: 40px;
+                text: @tr("Revoke this client?"); color: white; font-size: 18px;
+                horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+            }
+            Text {
+                x: 12px; y: 56px; width: 280px; height: 24px;
+                text: root.selected >= 0 && root.selected < root.clients.length ? root.clients[root.selected].address : "";
+                color: white; font-size: 14px; horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+        SettingRow { x: 8px; y: 144px; label: @tr("Revoke client"); selected: root.confirm-selected == 0; }
+        SettingRow { x: 8px; y: 180px; label: @tr("Cancel"); selected: root.confirm-selected == 1; }
+    }
+}

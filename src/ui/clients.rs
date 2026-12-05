@@ -8,6 +8,7 @@ pub struct ClientMenu {
     pub list: Option<ClientList>,
     pub selected: usize,
     pub confirm: bool,
+    pub confirm_selected: usize,
     pub failed: bool,
 }
 #[derive(PartialEq, Eq)]
@@ -41,6 +42,21 @@ impl ClientMenu {
     }
     pub fn step(&mut self, keys: ButtonEvents) -> ClientAction {
         let movement = (keys.pressed | keys.repeat) & 3;
+        if self.confirm {
+            if movement != 0 {
+                self.confirm_selected ^= 1;
+                return ClientAction::Redraw;
+            }
+            if keys.short & 4 != 0 {
+                self.confirm = false;
+                return if self.confirm_selected == 0 && self.target().is_some() {
+                    ClientAction::Revoke
+                } else {
+                    ClientAction::Redraw
+                };
+            }
+            return ClientAction::None;
+        }
         if movement != 0 {
             let count = self.count() + 1; // Final row is always Back, including an empty/error list.
             self.selected = if movement & 1 != 0 {
@@ -54,11 +70,9 @@ impl ClientMenu {
         if keys.short & 4 != 0 {
             if self.target().is_none() {
                 self.open = false;
-            } else if self.confirm {
-                self.confirm = false;
-                return ClientAction::Revoke;
             } else {
                 self.confirm = true;
+                self.confirm_selected = 1; // Cancel is the safe default.
             }
             return ClientAction::Redraw;
         }
@@ -92,6 +106,12 @@ mod tests {
         menu.refresh(Some(changed));
         assert!(!menu.confirm);
         assert!(menu.step(power) == ClientAction::Redraw);
+        assert!(
+            menu.step(ButtonEvents {
+                pressed: 1,
+                ..Default::default()
+            }) == ClientAction::Redraw
+        );
         assert!(menu.step(power) == ClientAction::Revoke);
         assert_eq!(menu.target(), Some((2, entry)));
         menu.show(None);

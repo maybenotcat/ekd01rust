@@ -55,4 +55,5 @@ pub enum Item {
     MotorProtocol,
     BbsSettings,
     PairDevice,
+    BluetoothSettings,
 }

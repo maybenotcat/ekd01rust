@@ -1,6 +1,10 @@
 import { UiText } from "../../ui/text.slint";
 import { BatteryPage } from "../../ui/battery.slint";
 import { BbsText, BbsSettingsPage } from "../../ui/bbs-settings.slint";
+import { SettingsPage } from "../../ui/settings.slint";
+import { PairingPage, PairedClientsPage } from "../../ui/bluetooth.slint";
+import { ClientRow } from "../../ui/types.slint";
+export { ClientRow } from "../../ui/types.slint";
 import "../../assets/NotoSans-Regular.ttf";
 import { BbsRow } from "../../ui/types.slint";
 export { BbsRow } from "../../ui/types.slint";
@@ -11,6 +15,33 @@ import { MenuItem, StatusCode, DisplayValue, ValueKind, StatisticKind, MenuPage 
 export { MenuItem, StatusCode, DisplayValue, ValueKind, StatisticKind, MenuPage } from "../../ui/types.slint";
 
 // Native UI probe: calls the same formatting functions as firmware, with no SoC.
+export component BluetoothRenderProbe inherits Window {
+    width: 320px; height: 240px; default-font-family: "Noto Sans";
+    in property <int> page;
+    in property <string> code: "123456";
+    in property <int> state: 3;
+    in property <bool> confirm;
+    in property <bool> failed;
+    in property <int> selected;
+    in property <[ClientRow]> clients: [
+        { address: "02:11:22:33:44:55", connected: true },
+        { address: "02:66:77:88:99:AA", connected: false },
+    ];
+    if root.page == 0: SettingsPage {
+        page: MenuPage.bluetooth; selected: 0;
+        items: [
+            {kind: MenuItem.bluetooth, value: {kind: ValueKind.toggle, flag: true}},
+            {kind: MenuItem.pair-device, value: {kind: ValueKind.navigation}},
+            {kind: MenuItem.paired-clients, value: {kind: ValueKind.navigation}},
+            {kind: MenuItem.back, value: {kind: ValueKind.navigation}},
+        ];
+    }
+    if root.page == 1: PairedClientsPage {
+        clients: root.clients; selected: root.selected; confirm: root.confirm; failed: root.failed;
+    }
+    if root.page == 2: PairingPage { code: root.code; state: root.state; }
+}
+
 export component BbsRenderProbe inherits Window {
     width: 320px;
     height: 240px;

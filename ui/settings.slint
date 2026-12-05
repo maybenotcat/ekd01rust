@@ -4,7 +4,7 @@ import { MenuEntry, MenuItem, MenuPage, ValueKind } from "types.slint";
 import { MenuText } from "menu-labels.slint";
 import "../assets/NotoSans-Regular.ttf";
 
-component SettingRow inherits Rectangle {
+export component SettingRow inherits Rectangle {
     in property <string> label;
     in property <string> value;
     in property <bool> selected;

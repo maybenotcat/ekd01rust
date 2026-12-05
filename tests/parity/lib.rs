@@ -10,6 +10,8 @@ pub mod update {
 }
 #[cfg(test)]
 mod remote_commands;
+#[cfg(test)]
+mod bluetooth_menu;
 #[path = "../../src/update/engine.rs"]
 pub mod update_engine;
 #[cfg(test)]

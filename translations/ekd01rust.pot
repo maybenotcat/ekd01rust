@@ -975,3 +975,15 @@ msgstr ""
 
 msgid "Discard staged update?"
 msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "No paired clients"
+msgstr ""
+
+msgid "Revoke client"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""

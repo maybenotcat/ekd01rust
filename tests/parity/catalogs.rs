@@ -123,6 +123,102 @@ fn catalogs_cover_every_source_message_and_about_label() {
 slint::include_modules!();
 
 struct Platform;
+
+#[test]
+fn bluetooth_pages_render_in_all_languages_and_pairing_code_is_visible() {
+    use slint::{
+        ComponentHandle,
+        platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    };
+    struct RenderPlatform(Rc<MinimalSoftwareWindow>);
+    impl slint::platform::Platform for RenderPlatform {
+        fn create_window_adapter(
+            &self,
+        ) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(RenderPlatform(window.clone()))).unwrap();
+    window.set_size(slint::PhysicalSize::new(320, 240));
+    let probe = BluetoothRenderProbe::new().unwrap();
+    probe.show().unwrap();
+    let export = std::env::var_os("EKD01_UI_PREVIEW_DIR").map(PathBuf::from);
+    for language in ["en", "ru", "es"] {
+        slint::select_bundled_translation(language).unwrap();
+        for (page, name, code, state, confirm, failed, count, selected) in [
+            (0, "menu", "123456", 3, false, false, 2, 0),
+            (1, "clients", "123456", 3, false, false, 2, 0),
+            (1, "clients-last-page", "123456", 3, false, false, 10, 10),
+            (1, "clients-empty", "123456", 3, false, false, 0, 0),
+            (1, "clients-confirm", "123456", 3, true, false, 2, 0),
+            (1, "clients-failed", "123456", 3, false, true, 0, 0),
+            (2, "pair-code", "123456", 3, false, false, 2, 0),
+            (2, "pair-wait", "", 2, false, false, 2, 0),
+            (2, "pair-failed", "", 5, false, false, 2, 0),
+        ] {
+            probe.set_page(page);
+            probe.set_code(code.into());
+            probe.set_state(state);
+            probe.set_confirm(confirm);
+            probe.set_failed(failed);
+            probe.set_selected(selected);
+            probe.set_clients(
+                Rc::new(slint::VecModel::from(
+                    (0..count)
+                        .map(|id| ClientRow {
+                            address: format!("02:11:22:33:44:{id:02X}").into(),
+                            connected: id == 0,
+                        })
+                        .collect::<Vec<_>>(),
+                ))
+                .into(),
+            );
+            let mut pixels = vec![slint::Rgb8Pixel::default(); 320 * 240];
+            window.request_redraw();
+            assert!(window.draw_if_needed(|renderer| {
+                renderer.render(&mut pixels, 320);
+            }));
+            let white = |top: usize, bottom: usize| {
+                pixels[top * 320..bottom * 320]
+                    .iter()
+                    .filter(|p| p.r > 180 && p.g > 180 && p.b > 180)
+                    .count()
+            };
+            assert!(white(7, 32) > 20, "Missing {name} title in {language}");
+            assert!(white(36, 214) > 20, "Missing {name} content in {language}");
+            if name == "pair-code" {
+                assert!(
+                    white(64, 128) > 300,
+                    "Pairing digits are missing in {language}"
+                );
+            }
+            if let Some(directory) = &export {
+                fs::create_dir_all(directory).unwrap();
+                // Uncompressed 24-bit BMP; each 320-pixel row is already aligned.
+                let mut bmp = vec![0u8; 54];
+                bmp[..2].copy_from_slice(b"BM");
+                bmp[2..6].copy_from_slice(&(54u32 + 320 * 240 * 3).to_le_bytes());
+                bmp[10..14].copy_from_slice(&54u32.to_le_bytes());
+                bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+                bmp[18..22].copy_from_slice(&320u32.to_le_bytes());
+                bmp[22..26].copy_from_slice(&240u32.to_le_bytes());
+                bmp[26..28].copy_from_slice(&1u16.to_le_bytes());
+                bmp[28..30].copy_from_slice(&24u16.to_le_bytes());
+                for row in pixels.chunks_exact(320).rev() {
+                    for pixel in row {
+                        bmp.extend_from_slice(&[pixel.b, pixel.g, pixel.r]);
+                    }
+                }
+                fs::write(
+                    directory.join(format!("bluetooth-{language}-{name}.bmp")),
+                    bmp,
+                )
+                .unwrap();
+            }
+        }
+    }
+}
 impl slint::platform::Platform for Platform {
     fn create_window_adapter(
         &self,

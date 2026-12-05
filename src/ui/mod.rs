@@ -17,13 +17,13 @@ use slint::{
     },
 };
 pub mod bbs_fw;
-pub mod clients;
-pub mod update;
 mod bindings;
+pub mod clients;
 pub mod data;
 pub mod model;
 pub mod power_flow;
 pub mod presentation;
+pub mod update;
 
 slint::include_modules!();
 
@@ -67,6 +67,7 @@ pub struct UserInterface {
     menu_items: Rc<slint::VecModel<MenuEntry>>,
     battery_rows: Rc<slint::VecModel<BatteryRow>>,
     bbs_rows: Rc<slint::VecModel<BbsRow>>,
+    clients_rows: Rc<slint::VecModel<ClientRow>>,
     first_frame: bool,
     language: core::cell::Cell<Option<u8>>,
     flip_screen: core::cell::Cell<bool>,
@@ -91,6 +92,8 @@ impl UserInterface {
         let menu_items = Rc::new(slint::VecModel::default());
         let battery_rows = Rc::new(slint::VecModel::default());
         let bbs_rows = Rc::new(slint::VecModel::default());
+        let clients_rows = Rc::new(slint::VecModel::default());
+        component.set_clients_rows(clients_rows.clone().into());
         component.set_bbs_rows(bbs_rows.clone().into());
         component.set_battery_rows(battery_rows.clone().into());
         component.set_statistics(statistics.clone().into());
@@ -106,6 +109,7 @@ impl UserInterface {
             menu_items,
             battery_rows,
             bbs_rows,
+            clients_rows,
             first_frame: true,
             language: core::cell::Cell::new(None),
             flip_screen: core::cell::Cell::new(true),

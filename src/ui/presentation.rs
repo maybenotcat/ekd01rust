@@ -1,6 +1,7 @@
 use super::{
-    BatteryField, BatteryRow, BbsRow, CounterValue, DashboardData, DiagnosticsData, DisplayValue,
-    InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, UserInterface, ValueKind,
+    BatteryField, BatteryRow, BbsRow, ClientRow, CounterValue, DashboardData, DiagnosticsData,
+    DisplayValue, InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, UserInterface,
+    ValueKind,
     data::Item,
     model::{Page, UiModel, View},
 };
@@ -628,7 +629,7 @@ impl Presenter<'_> {
                             .filter(|_| self.now.wrapping_sub(editor.view.range_received) < 384)
                             .and_then(|raw| {
                                 use crate::motor::bbs_fw::{
-                                    range::{temperature_celsius, current_hundredths},
+                                    range::{current_hundredths, temperature_celsius},
                                     settings::{Field, Parameter},
                                     state::RangeMode,
                                 };
@@ -642,8 +643,10 @@ impl Presenter<'_> {
                                     _ => None,
                                 };
                                 match editor.range {
-                                    RangeMode::Temperature => temperature_celsius(raw, imperial?).map(|c| format!("{c} C")),
-                                    RangeMode::Current => current_hundredths(raw, imperial?).map(|n| format!("{}.{} A", n / 100, n % 100 / 10)),
+                                    RangeMode::Temperature => temperature_celsius(raw, imperial?)
+                                        .map(|c| format!("{c} C")),
+                                    RangeMode::Current => current_hundredths(raw, imperial?)
+                                        .map(|n| format!("{}.{} A", n / 100, n % 100 / 10)),
                                     _ => Some(format!("{raw}")),
                                 }
                             }),
@@ -694,35 +697,35 @@ impl UserInterface {
         c.set_update_confirm(model.update.confirm);
         c.set_update_failed(model.update.status.failed);
         c.set_clients_confirm(model.clients.confirm);
+        c.set_clients_confirm_selected(model.clients.confirm_selected as i32);
         c.set_clients_failed(model.clients.failed);
-        c.set_clients_back(model.clients.target().is_none());
-        c.set_clients_position(
-            alloc::format!(
-                "{}/{}",
-                model.clients.selected + 1,
-                model.clients.count() + 1
-            )
-            .into(),
-        );
-        c.set_clients_address(
-            model
+        c.set_clients_selected(model.clients.selected as i32);
+        if model.clients.open {
+            let peer = crate::bluetooth::rpc::peer();
+            let rows = model
                 .clients
-                .target()
-                .map(|(_, client)| {
+                .list
+                .iter()
+                .flat_map(|list| list.entries.iter())
+                .map(|client| {
                     let a = client.address;
-                    alloc::format!(
-                        "{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}",
-                        a[5],
-                        a[4],
-                        a[3],
-                        a[2],
-                        a[1],
-                        a[0]
-                    )
-                    .into()
+                    ClientRow {
+                        address: alloc::format!(
+                            "{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}",
+                            a[5],
+                            a[4],
+                            a[3],
+                            a[2],
+                            a[1],
+                            a[0]
+                        )
+                        .into(),
+                        connected: peer == Some((client.kind, client.address)),
+                    }
                 })
-                .unwrap_or_default(),
-        );
+                .collect();
+            Self::update_model(&self.clients_rows, rows);
+        }
         c.set_pairing_code(
             crate::bluetooth::pairing::PairingControl::passkey(now)
                 .map(|code| alloc::format!("{code:06}").into())

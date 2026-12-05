@@ -849,3 +849,15 @@ msgstr "Cancelar actualización"
 
 msgid "Discard staged update?"
 msgstr "¿Descartar actualización?"
+
+msgid "Connected"
+msgstr "Conectado"
+
+msgid "No paired clients"
+msgstr "No hay clientes vinculados"
+
+msgid "Revoke client"
+msgstr "Eliminar cliente"
+
+msgid "Cancel"
+msgstr "Cancelar"

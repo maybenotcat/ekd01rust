@@ -3,6 +3,7 @@ import { MenuItem, MenuPage } from "types.slint";
 export global MenuText {
     // Group labels by settings domain instead of one deeply nested chain.
     public pure function label(item: MenuItem) -> string {
+        if (item == MenuItem.bluetooth-settings) { return @tr("Bluetooth"); }
         if (item == MenuItem.firmware-update) { return @tr("Firmware update"); }
         if (item == MenuItem.paired-clients) { return @tr("Paired clients"); }
         if (item == MenuItem.bbs-settings) { return "BBS-FW"; }
@@ -164,6 +165,7 @@ export global MenuText {
     }
 
     public pure function title(page: MenuPage) -> string {
+        if (page == MenuPage.bluetooth) { return @tr("Bluetooth"); }
         if (page == MenuPage.root) { return @tr("SETTINGS"); }
         if (page == MenuPage.display) { return @tr("DISPLAY SETTING"); }
         if (page == MenuPage.motor) { return @tr("MOTOR SETTINGS"); }

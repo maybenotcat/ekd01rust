@@ -44,6 +44,7 @@ pub enum Page {
     Speed,
     Start,
     Service,
+    Bluetooth,
 }
 const LEVEL_ITEMS: [Item; 9] = [
     Item::Level1,
@@ -72,9 +73,7 @@ impl Page {
                 Display,
                 Motor,
                 Information,
-                Bluetooth,
-                PairDevice,
-                PairedClients,
+                BluetoothSettings,
                 FirmwareUpdate,
                 FactoryReset,
                 About,
@@ -96,6 +95,7 @@ impl Page {
             ],
             Self::Motor => &[Levels, Limit, Wheel, Circumference, Advanced, Back],
             Self::Information => &[BatteryInfo, Errors, ErrorClear, Diagnostics, Back],
+            Self::Bluetooth => &[Bluetooth, PairDevice, PairedClients, Back],
             Self::Advanced => &[Current, Speed, Start, PowerMode, Back],
             Self::Service => &[
                 ServiceInterval,
@@ -118,6 +118,7 @@ impl Page {
             Self::Speed => (Self::Advanced, Item::Speed),
             Self::Start => (Self::Advanced, Item::Start),
             Self::Service => (Self::Display, Item::Service),
+            Self::Bluetooth => (Self::Root, Item::BluetoothSettings),
         }
     }
 }
@@ -508,6 +509,7 @@ impl UiModel {
         use Item::*;
         let mut actions = Actions::REDRAW;
         match item {
+            BluetoothSettings => self.enter(Page::Bluetooth),
             PairDevice => actions |= Actions::PAIR_DEVICE,
             PairedClients => actions |= Actions::CLIENTS_OPEN,
             FirmwareUpdate => actions |= Actions::UPDATE_OPEN,
