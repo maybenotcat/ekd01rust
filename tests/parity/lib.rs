@@ -1,8 +1,8 @@
 //! Native source-level checks. The NOR backend is substituted; no CPU is emulated.
 extern crate alloc;
 #[cfg(test)]
-#[path = "../../src/scheduler/gate.rs"]
-mod scheduler_gate;
+#[path = "../../src/soc/executor/dispatch.rs"]
+mod executor_dispatch;
 #[path = "../../src/remote/mod.rs"]
 pub mod remote;
 pub mod update {

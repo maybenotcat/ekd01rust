@@ -9,6 +9,7 @@ mod bluetooth;
 mod board;
 mod boot;
 mod crc;
+mod executors;
 mod hardware;
 mod input;
 mod localization;
@@ -17,7 +18,6 @@ mod odometer;
 mod preferences;
 mod protocol;
 mod remote;
-mod scheduler;
 mod soc;
 mod storage;
 mod telemetry;
@@ -79,20 +79,18 @@ pub extern "C" fn firmware_main(magic: u32, inverse: u32, version: u32, trial: u
     }
     soc::memory::Memory::initialize_cache();
     soc::time::Timer::initialize_interrupts();
-    scheduler::initialize(|_| {});
+    executors::initialize();
     soc::time::Timer::enable_irq();
-    static EXECUTOR: static_cell::StaticCell<embassy_executor::raw::Executor> =
+    static EXECUTOR: static_cell::StaticCell<soc::executor::ThreadExecutor> =
         static_cell::StaticCell::new();
-    let executor = EXECUTOR.init(embassy_executor::raw::Executor::new(core::ptr::null_mut()));
-    let spawner = executor.spawner();
-    spawner.spawn(watchdog_task().unwrap());
-    spawner.spawn(application_task(spawner).unwrap());
-    loop {
-        soc::DebugUart::flush_deferred();
-        // This is the sole poll site, in thread mode. IRQs only enqueue work;
-        // no task or interrupt may recursively poll this executor.
-        unsafe { executor.poll() };
-    }
+    let executor = EXECUTOR.init(soc::executor::ThreadExecutor::new());
+    executor.run(
+        |spawner| {
+            spawner.spawn(watchdog_task().unwrap());
+            spawner.spawn(application_task(spawner).unwrap());
+        },
+        soc::DebugUart::flush_deferred,
+    )
 }
 
 #[embassy_executor::task]

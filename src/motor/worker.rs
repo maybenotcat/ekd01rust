@@ -74,7 +74,7 @@ impl MotorClient {
                 max_gap: 0,
             });
         });
-        crate::scheduler::spawner().spawn(motor_task(owner).unwrap());
+        crate::executors::motor_spawner().spawn(motor_task(owner).unwrap());
         Self { snapshot }
     }
     pub fn status(&self) -> &BikeStatus {
@@ -130,7 +130,7 @@ impl MotorClient {
     /// Only the worker validates commands. GPT preempts this wait within one tick;
     /// no UART response, flash operation or cryptographic work is awaited here.
     fn request(&mut self, request: Request) -> RequestResult {
-        if mt2502_hal::cpu::status() & 0x80 != 0 || crate::scheduler::in_motor_context() {
+        if mt2502_hal::cpu::status() & 0x80 != 0 || crate::soc::executor::in_priority_context() {
             // This API is background-only. Waiting with IRQs masked cannot make
             // progress and would also freeze the GPT admission deadline.
             return RequestResult::Busy;

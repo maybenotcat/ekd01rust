@@ -1,6 +1,7 @@
 //! Binary integration and EKD01 policy; peripheral implementations live in the HAL.
 pub mod buttons;
 pub mod critical;
+pub mod executor;
 pub mod flash;
 pub mod memory;
 pub mod time;
@@ -60,8 +61,8 @@ impl DebugUart {
         mt2502_hal::debug_uart::Uart1::put(byte)
     }
     pub fn log(text: &str) {
-        if crate::scheduler::in_motor_context() {
-            // Motor service must not wait for UART1 while UART3/BTIF need IRQs.
+        if executor::in_priority_context() {
+            // Priority tasks must not wait for UART1 while peripherals need IRQs.
             critical_section::with(|cs| {
                 let mut queue = DEFERRED_LOG.borrow(cs).borrow_mut();
                 for byte in text.bytes() {

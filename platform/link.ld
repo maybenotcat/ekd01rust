@@ -17,7 +17,6 @@ SECTIONS {
     __data_load = LOADADDR(.data);
     __flash_image_end = LOADADDR(.data) + SIZEOF(.data);
     .bss (NOLOAD) : { . = ALIGN(8); __bss_start = .; *(.bss .bss.* COMMON); . = ALIGN(8); __bss_end = .; } > PSRAM
-    .motor_stack (NOLOAD) : { . = ALIGN(8); __motor_stack_bottom = .; . += 0x8000; __motor_stack_top = .; } > PSRAM
     .heap (NOLOAD) : { . = ALIGN(8); __heap_start = .; . += 0x200000; __heap_end = .; } > PSRAM
     __irq_stack_top = 0x70009800;
     __stack_top = 0x006f0000;
