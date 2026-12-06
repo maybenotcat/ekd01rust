@@ -550,6 +550,11 @@ mod checks {
         assert_eq!(restored.settings.theme, DashboardTheme::Classic);
         assert_eq!(rebooted.save(&restored).unwrap(), SaveResult::Unchanged);
         restored.settings.theme.toggle();
+        assert_eq!(restored.settings.theme, DashboardTheme::Dz50);
+        restored.settings.flip_screen = false;
+        rebooted.save(&restored).unwrap();
+        assert_eq!(SettingsManager::new(SettingsStore::new(bus.clone())).load(), restored);
+        restored.settings.theme.toggle();
         rebooted.save(&restored).unwrap();
         assert_eq!(
             SettingsManager::new(SettingsStore::new(bus))

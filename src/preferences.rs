@@ -1,7 +1,8 @@
 use crate::{crc::crc32, soc::DebugUart, storage::SettingsStore};
 use littlefs_rust::Error;
 
-const RECORD_VERSION: u32 = 12;
+const RECORD_VERSION: u32 = 13;
+const DZ50_THEME_MASK: u32 = 1 << 15;
 const LEGACY_BATTERY_SOURCE_SHIFT: u32 = 14;
 const LEGACY_BATTERY_SOURCE_MASK: u32 = 3 << LEGACY_BATTERY_SOURCE_SHIFT;
 const BATTERY_SOURCE_SHIFT: u32 = 24;
@@ -56,12 +57,17 @@ pub enum DashboardTheme {
     #[default]
     Standard,
     Classic,
+    Dz50,
 }
 impl DashboardTheme {
     pub fn toggle(&mut self) {
-        *self = match self {
-            Self::Standard => Self::Classic,
-            Self::Classic => Self::Standard,
+        self.step(1);
+    }
+    pub fn step(&mut self, direction: i32) {
+        *self = match (*self as i32 + direction).rem_euclid(3) {
+            1 => Self::Classic,
+            2 => Self::Dz50,
+            _ => Self::Standard,
         };
     }
 }
@@ -158,7 +164,8 @@ impl Record {
             return None;
         }
         let flags = record.word(24);
-        let mask = (if version >= 12 { 3 << 29 } else { 0 })
+        let mask = (if version >= 13 { DZ50_THEME_MASK } else { 0 })
+            | (if version >= 12 { 3 << 29 } else { 0 })
             | (if version >= 11 {
                 3 << 27
             } else if version >= 10 {
@@ -233,7 +240,9 @@ impl Record {
             ..Settings::default()
         };
         if version >= 3 {
-            out.settings.theme = if version >= 4 && flags & (1 << 12) != 0 {
+            out.settings.theme = if version >= 13 && flags & DZ50_THEME_MASK != 0 {
+                DashboardTheme::Dz50
+            } else if version >= 4 && flags & (1 << 12) != 0 {
                 DashboardTheme::Classic
             } else {
                 DashboardTheme::Standard
@@ -291,7 +300,8 @@ impl Record {
             | if settings.flip_screen { DISPLAY_FLIP_MASK } else { 0 }
             | ((settings.battery_source as u32) << BATTERY_SOURCE_SHIFT)
             | ((settings.power_mode as u32) << 10)
-            | ((settings.theme as u32) << 12);
+            | if settings.theme == DashboardTheme::Dz50 { DZ50_THEME_MASK }
+              else { (settings.theme as u32) << 12 };
         for (offset, value) in [
             (0, 0x46504b45),
             (4, RECORD_VERSION),

@@ -1,0 +1,127 @@
+import { UiText } from "text.slint";
+import { StatisticKind } from "types.slint";
+import "../assets/Oxanium-Medium.ttf";
+
+export component Dz50Dashboard inherits Rectangle {
+    width: 320px;
+    height: 240px;
+    background: #070a10;
+    // Live bindings replace these standalone VS Code preview values.
+    in property <int> speed-tenths: 253;
+    in property <bool> speed-available: true;
+    in property <string> speed-unit: "km/h";
+    in property <int> power-fill: 37;
+    in property <string> power: "742 W";
+    in property <int> battery: 80;
+    in property <string> battery-text: "80%";
+    in property <string> voltage: "48.8 V";
+    in property <int> assist: 1;
+    in property <string> trip: "12.34 km";
+    in property <bool> lights: true;
+    in property <int> bluetooth: 3;
+    in property <string> error;
+    in property <bool> fault;
+    in property <string> status;
+    in property <bool> status-error;
+    private property <bool> compact: root.speed-available && root.speed-tenths >= 1000;
+    private property <length> digit-size: root.compact ? 76px : 124px;
+    private property <length> digit-box-height: root.compact ? 104px : 124px;
+    private property <string> integer: !root.speed-available ? "--" : root.speed-tenths < 100 ? "0\{floor(root.speed-tenths / 10)}" : "\{floor(root.speed-tenths / 10)}";
+    private property <color> green: #31e66a;
+    private property <float> rail-progress: min(max(root.power-fill, 0), 100);
+    private property <length> rail-fill-height: 136px * min(root.rail-progress, 40) / 40;
+    private property <length> rail-fill-width: 65px + 175px * max(root.rail-progress - 40, 0) / 60;
+
+    // The thin segmented rail wraps the large speed readout, as on DZ50.
+    Image { x: 69px; y: 6px; width: 240px; height: 136px;
+        source: @image-url("../assets/dz50-rail.svg");
+        colorize: #f0f3dc;
+    }
+    Image { x: 69px; y: 6px; width: 240px; height: 136px;
+        source: @image-url("../assets/dz50-power.svg"); colorize: #d7ddc1;
+    }
+    Rectangle { x: 282px; y: 7px; width: 25px; height: 3px; background: #ff4949; }
+    // Reveal the same curved mask from bottom to top, then left to right.
+    // The corner belongs to the fill, so it cannot leave a white gap behind it.
+    if root.rail-progress > 0: Image { x: 69px; y: 142px - root.rail-fill-height;
+        width: root.rail-fill-width; height: root.rail-fill-height;
+        source: @image-url("../assets/dz50-power.svg"); colorize: root.green;
+        source-clip-x: 0;
+        source-clip-y: round((136px - root.rail-fill-height) / 1px);
+        source-clip-width: round(root.rail-fill-width / 1px);
+        source-clip-height: round(root.rail-fill-height / 1px);
+    }
+    // The inner rail ends at x = 69 + 11; center its caption on that endpoint.
+    Text { x: 80px - self.width / 2; y: 143px; width: 28px; height: 18px;
+        text: "PW"; color: white; font-size: 13px; horizontal-alignment: center;
+    }
+    Text { x: 101px; y: 143px; width: 110px; height: 20px; text: root.power; color: white; font-size: 17px; }
+
+    // Reuse the digit-only Oxanium atlas and the proven baseline metrics.
+    Text { x: root.compact ? 121px : 113px; y: 124px - root.digit-box-height / 2 - root.digit-size * 0.29;
+        width: root.compact ? 136px : 144px; height: root.digit-box-height; text: root.integer;
+        font-family: "Oxanium"; font-weight: 500; font-size: root.digit-size;
+        color: #f6f7df; horizontal-alignment: right; vertical-alignment: center;
+    }
+    Text { x: 257px; y: 124px - 38px - 70px * 0.29;
+        width: 61px; height: 76px;
+        text: root.speed-available ? ".\{mod(root.speed-tenths, 10)}" : ".-";
+        font-family: "Oxanium"; font-weight: 500; font-size: 70px;
+        color: #f6f7df; vertical-alignment: center;
+    }
+    Text { x: 243px; y: 31px; width: 63px; height: 21px; text: root.speed-unit;
+        color: white; font-size: 17px; horizontal-alignment: right;
+    }
+
+    Text { x: 6px; y: 76px; width: 55px; height: 24px; text: root.battery-text;
+        color: white; font-size: 19px; horizontal-alignment: center;
+    }
+    Rectangle { x: 27px; y: 104px; width: 15px; height: 5px; background: #f0f3dc; border-radius: 2px; }
+    Rectangle { x: 14px; y: 109px; width: 41px; height: 103px;
+        background: #070a10; border-width: 2px; border-color: #f0f3dc; border-radius: 9px;
+        Rectangle { x: 5px; y: 5px; width: 31px; height: 93px; clip: true; border-radius: 5px;
+            background: #10251b;
+            Rectangle { y: parent.height - self.height; width: parent.width;
+                height: parent.height * min(max(root.battery, 0), 100) / 100;
+                background: root.battery <= 15 ? #ff4949 : root.green;
+            }
+        }
+    }
+    Text { x: 0px; y: 216px; width: 69px; height: 23px; text: root.voltage;
+        color: white; font-size: 17px; horizontal-alignment: center;
+    }
+    if root.lights: Image { x: 13px; y: 16px; width: 26px; height: 20px;
+        source: @image-url("../assets/classic/light.svg"); colorize: root.green;
+    }
+    if root.bluetooth != 0: Image { x: 45px; y: 16px; width: 12px; height: 20px;
+        source: @image-url("../assets/bluetooth.svg");
+        colorize: root.bluetooth == 3 ? root.green : #78b9ff;
+    }
+
+    Text { x: 82px; y: 172px; width: 112px; height: 18px;
+        text: UiText.caption(StatisticKind.trip); color: white; font-size: 14px;
+    }
+    Text { x: 81px; y: 190px; width: 123px; height: 32px;
+        text: root.trip; color: white; font-size: 23px;
+    }
+    Image { x: 78px; y: 153px; width: 228px; height: 81px;
+        source: @image-url("../assets/dz50-assist.svg");
+    }
+    Text { x: 205px; y: 169px; width: 34px; height: 18px; text: "PAS"; color: white; font-size: 14px; }
+    Rectangle { x: 241px; y: 153px; width: 65px; height: 79px;
+        background: transparent;
+        // Center the visible digit, compensating for Oxanium's line metrics.
+        Text { y: 5px; width: parent.width; height: parent.height; text: root.assist;
+            font-family: "Oxanium"; font-weight: 500; font-size: 58px;
+            color: #f6f7df; horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+    if root.error != "" || root.status != "": Rectangle {
+        x: 83px; y: 27px; width: 153px; height: 22px; background: #070a10;
+        Text { width: parent.width; height: parent.height;
+            text: root.status != "" ? root.status : root.error;
+            color: root.fault || root.status-error ? #ff6868 : #ffbd55;
+            font-size: 13px; horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+}

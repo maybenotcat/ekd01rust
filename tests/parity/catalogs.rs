@@ -522,7 +522,7 @@ fn legacy_language_records_migrate_without_losing_other_preferences() {
                 preferences
             );
             let migrated = SettingsStore::new(bus).read("/prefs/b").unwrap();
-            assert_eq!(u32::from_le_bytes(migrated[4..8].try_into().unwrap()), 12);
+            assert_eq!(u32::from_le_bytes(migrated[4..8].try_into().unwrap()), 13);
         }
     }
 }

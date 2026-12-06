@@ -25,11 +25,13 @@ pub fn value(settings: &Settings, field: u16) -> Option<i32> {
 pub fn apply(settings: &mut Settings, field: u16, value: i32) -> Result<(), Status> {
     use crate::motor::{bbs_fw::state::RangeMode, mode::MotorProtocol};
     match field {
-        setting::THEME if (0..=1).contains(&value) => {
+        setting::THEME if (0..=2).contains(&value) => {
             settings.theme = if value == 0 {
                 DashboardTheme::Standard
-            } else {
+            } else if value == 1 {
                 DashboardTheme::Classic
+            } else {
+                DashboardTheme::Dz50
             }
         }
         setting::BRIGHTNESS if (1..=5).contains(&value) => settings.brightness = value as u8,

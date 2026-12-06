@@ -193,10 +193,7 @@ impl Presenter<'_> {
         let s = &self.model.preferences.settings;
         let d = &self.model.basic;
         match item {
-            Theme => DisplayValue::option(
-                ValueKind::Theme,
-                s.theme == crate::preferences::DashboardTheme::Classic,
-            ),
+            Theme => DisplayValue::number(ValueKind::Theme, s.theme as i32),
             FlipScreen => DisplayValue::option(ValueKind::Rotation, s.flip_screen),
             MotorProtocol => {
                 DisplayValue::number(ValueKind::MotorProtocol, s.motor_protocol as i32)

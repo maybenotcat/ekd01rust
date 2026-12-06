@@ -1,4 +1,5 @@
 import { ClassicDashboard } from "classic.slint";
+import { Dz50Dashboard } from "dz50.slint";
 import { StandardDashboard } from "standard.slint";
 import { SettingsPage } from "settings.slint";
 import { PairingPage, PairedClientsPage } from "bluetooth.slint";
@@ -114,6 +115,14 @@ export component Dashboard inherits Window {
         voltage: root.voltage; assist: root.dashboard-data.assist; trip: root.trip; odometer: root.odometer;
         lights: root.dashboard-data.lights; bluetooth: root.dashboard-data.bluetooth; error: root.error; fault: root.dashboard-data.fault;
         status: root.status; status-error: root.status-error;
+    }
+    if root.view == Screen.dashboard && root.theme == 2: Dz50Dashboard {
+        speed-tenths: root.dashboard-data.speed-tenths; speed-available: root.dashboard-data.speed-available;
+        speed-unit: root.speed-unit; power: root.power; power-fill: root.power-fill;
+        battery: root.battery; battery-text: root.battery-text; voltage: root.voltage;
+        assist: root.dashboard-data.assist; trip: root.trip;
+        lights: root.dashboard-data.lights; bluetooth: root.dashboard-data.bluetooth;
+        error: root.error; fault: root.dashboard-data.fault; status: root.status; status-error: root.status-error;
     }
     if root.view == Screen.menu: SettingsPage {
         page: root.menu-page; items: root.menu-items; selected: root.menu-selected;

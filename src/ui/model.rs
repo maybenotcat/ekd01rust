@@ -324,7 +324,7 @@ impl UiModel {
                     crate::localization::Language::next(settings.language, direction)
             }
             MotorProtocol => settings.motor_protocol = settings.motor_protocol.next(),
-            Theme => settings.theme.toggle(),
+            Theme => settings.theme.step(direction),
             FlipScreen => settings.flip_screen = !settings.flip_screen,
             BatterySource => settings.battery_source = settings.battery_source.next(direction),
             PowerMode => {
