@@ -2,7 +2,7 @@ OUTPUT_FORMAT("elf32-littlearm")
 OUTPUT_ARCH(arm)
 ENTRY(ekd_entry)
 MEMORY {
-    FLASH (rx) : ORIGIN = 0x10050520, LENGTH = 0x1ffae0
+    FLASH (rx) : ORIGIN = 0x10050520, LENGTH = 0x374ae0
     SRAM (rwx) : ORIGIN = 0x70008000, LENGTH = 0x1000
     PSRAM (rw) : ORIGIN = 0x00100000, LENGTH = 0x5e0000
 }
@@ -22,7 +22,7 @@ SECTIONS {
     __stack_top = 0x006f0000;
     ASSERT(SIZEOF(.vectors) == 64, "ARM vectors must contain eight absolute targets")
     ASSERT(SIZEOF(.image_descriptor) == 16, "OTA image descriptor must follow vectors")
-    ASSERT(__flash_image_end <= 0x10250000, "Image overlaps Embassy Boot DFU partition")
+    ASSERT(__flash_image_end <= 0x103c5000, "Image overlaps Embassy Boot DFU partition")
     ASSERT(__heap_end <= 0x006e0000, "Heap overlaps application stack")
     /* panic=abort: no stack unwinder. PREL31 tables cannot span the >1GiB
      * distance between XIP and the original internal SRAM execution window. */

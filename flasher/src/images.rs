@@ -8,7 +8,7 @@ use std::{
 };
 
 pub const FLASH_BYTES: u32 = 0x800000;
-pub const SETTINGS_BEGIN: u32 = 0x500000;
+pub const SETTINGS_BEGIN: u32 = layout::SETTINGS.start;
 #[derive(Clone)]
 pub struct Image {
     pub name: String,
@@ -341,7 +341,11 @@ impl Kit {
                 image.name
             );
         }
-        println!("KEEP  00500000..00800000 settings/filesystem; auxiliary MCU is not accessed");
+        println!(
+            "KEEP  {:08X}..{:08X} settings/filesystem; auxiliary MCU is not accessed",
+            layout::SETTINGS.start,
+            layout::SETTINGS.end
+        );
         if self.embassy {
             println!(
                 "RESET {:08X}..{:08X} Embassy rollback state after verified direct download",

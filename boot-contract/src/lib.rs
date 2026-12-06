@@ -3,6 +3,8 @@
 
 pub const NOR_BASE: u32 = 0x1000_0000;
 pub const NOR_BYTES: u32 = 0x0080_0000;
+pub const LAYOUT_VERSION: u8 = 2;
+pub const APPLICATION_SLOT_BYTES: u32 = 0x0037_5000;
 // Leave the original internal SRAM stack at 70009000..7000a000 untouched.
 // The former 8KiB cap was a conservative assumption, not a GFH/ROM field.
 // The observed ROM rejection was traced to BRLYT attributes, not image size.
@@ -14,7 +16,7 @@ pub const WRITE_BYTES: u32 = 4;
 // Outside application RAM, low vectors and the original BootROM work area.
 pub const HANDOFF_ADDRESS: u32 = 0x0003_f000;
 pub const HANDOFF_MAGIC: u32 = 0x454b_4442;
-pub const HANDOFF_VERSION: u32 = 1;
+pub const HANDOFF_VERSION: u32 = LAYOUT_VERSION as u32;
 /// Embassy Boot 0.7.0 SWAP magic, repeated for one STATE write word.
 pub const PENDING_MARKER: [u8; WRITE_BYTES as usize] = [0xf0; WRITE_BYTES as usize];
 pub const APPLICATION_HEADER_BYTES: u32 = 0x520;
@@ -43,23 +45,26 @@ impl Partition {
 
 pub const ACTIVE: Partition = Partition {
     start: 0x050000,
-    end: 0x250000,
+    end: 0x3c5000,
 };
 pub const DFU: Partition = Partition {
-    start: 0x250000,
-    end: 0x451000,
+    start: 0x3c5000,
+    end: 0x73b000,
 };
 pub const STATE: Partition = Partition {
-    start: 0x451000,
-    end: 0x455000,
+    start: 0x73b000,
+    end: 0x73f000,
 };
 pub const SETTINGS: Partition = Partition {
-    start: 0x500000,
+    start: 0x740000,
     end: NOR_BYTES,
 };
 
 // Embassy Boot stores two magic words and four progress words per active page.
 const _: () = assert!(DFU.len() == ACTIVE.len() + ERASE_BYTES);
+const _: () = assert!(ACTIVE.len() == APPLICATION_SLOT_BYTES);
+const _: () = assert!(SETTINGS.len() == 768 * 1024);
+const _: () = assert!(ACTIVE.len() % ERASE_BYTES == 0);
 const _: () = assert!(STATE.len() >= (2 + 4 * (ACTIVE.len() / ERASE_BYTES)) * WRITE_BYTES);
 const _: () = assert!(ACTIVE.end == DFU.start && DFU.end == STATE.start);
 const _: () = assert!(STATE.end <= SETTINGS.start);

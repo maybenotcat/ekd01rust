@@ -217,8 +217,8 @@ fn metadata(image: &[u8], identity: Option<Value>) -> Result<Vec<u8>> {
         ("auxiliary_mcu_included", json!(false)),
         ("hardware_tested", json!(false)),
         ("source_port_complete", json!(true)),
-        ("storage_begin", json!("00500000")),
-        ("storage_end_exclusive", json!("00560000")),
+        ("storage_begin", json!(format!("{:08X}", layout::SETTINGS.start))),
+        ("storage_end_exclusive", json!(format!("{:08X}", layout::SETTINGS.end))),
     ] {
         fields.insert(key.into(), value);
     }

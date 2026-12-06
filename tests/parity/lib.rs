@@ -312,9 +312,9 @@ pub mod soc {
         pub fn hex(_: &str, _: u32) {}
     }
     pub mod flash {
-        pub const CLAIM: u32 = 0x500000;
-        pub const STORAGE: u32 = 0x501000;
-        pub const STORAGE_END: u32 = 0x560000;
+        pub const CLAIM: u32 = ekd01_boot_contract::SETTINGS.start;
+        pub const STORAGE: u32 = CLAIM + 4096;
+        pub const STORAGE_END: u32 = 0x7fd000;
         pub const SECTOR_BYTES: usize = 4096;
         #[derive(Debug)]
         pub enum FlashError {
@@ -488,21 +488,22 @@ mod checks {
     #[test]
     fn private_creation_language_and_power_loss() {
         let bus = Rc::new(RefCell::new(soc::flash::Flash::default()));
-        bus.borrow_mut().bytes[0x500000..0x560000].fill(0x53);
-        bus.borrow_mut().bytes[0x560000..].fill(0xa7);
-        let protected = crc::crc32(&bus.borrow().bytes[0x560000..]);
+        use soc::flash::{CLAIM, STORAGE_END};
+        bus.borrow_mut().bytes[CLAIM as usize..STORAGE_END as usize].fill(0x53);
+        bus.borrow_mut().bytes[STORAGE_END as usize..].fill(0xa7);
+        let protected = crc::crc32(&bus.borrow().bytes[STORAGE_END as usize..]);
         let mut manager = SettingsManager::new(SettingsStore::new(bus.clone()));
         let mut prefs = manager.load();
         assert_eq!(bus.borrow().writes, 0);
         prefs.settings.language = 1;
         assert_eq!(manager.save(&prefs).unwrap(), SaveResult::Saved);
         assert!(bus.borrow().erases < 10);
-        assert_eq!(crc::crc32(&bus.borrow().bytes[0x560000..]), protected);
+        assert_eq!(crc::crc32(&bus.borrow().bytes[STORAGE_END as usize..]), protected);
         assert!(
             bus.borrow()
                 .erased_offsets
                 .iter()
-                .all(|offset| (0x500000..0x560000).contains(offset))
+                .all(|offset| (CLAIM..STORAGE_END).contains(offset))
         );
         let before = (bus.borrow().writes, bus.borrow().erases);
         assert_eq!(manager.save(&prefs).unwrap(), SaveResult::Unchanged);
@@ -510,6 +511,28 @@ mod checks {
         drop(manager);
         let mut rebooted = SettingsManager::new(SettingsStore::new(bus.clone()));
         assert_eq!(rebooted.load().settings.language, 1);
+    }
+
+    #[test]
+    fn mismatched_storage_claim_discards_mountable_settings_and_bonds() {
+        use soc::flash::CLAIM;
+        let bus = Rc::new(RefCell::new(soc::flash::Flash::default()));
+        let mut store = SettingsStore::new(bus.clone());
+        store.write_verified("/ble-bonds-a", b"obsolete bonds").unwrap();
+        store.write_verified("/settings", b"obsolete settings").unwrap();
+        drop(store);
+        // Simulate a previous layout claim over an otherwise valid filesystem.
+        bus.borrow_mut().bytes[CLAIM as usize + 4..CLAIM as usize + 8]
+            .copy_from_slice(&1u32.to_le_bytes());
+        let mut store = SettingsStore::new(bus.clone());
+        assert!(store.read("/ble-bonds-a").is_err());
+        store.write_verified("/fresh", b"new layout").unwrap();
+        assert!(store.read("/ble-bonds-a").is_err());
+        assert!(store.read("/settings").is_err());
+        drop(store);
+        let mut reboot = SettingsStore::new(bus);
+        assert_eq!(reboot.read("/fresh").unwrap(), b"new layout");
+        assert!(reboot.read("/ble-bonds-a").is_err());
     }
     #[test]
     fn dashboard_theme_menu_save_reboot_and_reset() {
@@ -673,13 +696,12 @@ mod checks {
         flash.bytes[0x7fe000..0x7fe020].copy_from_slice(&RECORD);
     }
     #[test]
-    fn legacy_migration_survives_each_creation_interruption() {
+    fn layout_reset_ignores_legacy_records_and_survives_creation_interruption() {
         let baseline = Rc::new(RefCell::new(soc::flash::Flash::default()));
         legacy_fixture(&mut baseline.borrow_mut());
         let mut manager = SettingsManager::new(SettingsStore::new(baseline.clone()));
         let mut prefs = manager.load();
-        assert_eq!(prefs.settings.brightness, 4);
-        assert!(prefs.settings.imperial && prefs.settings.bluetooth);
+        assert_eq!(prefs, Preferences::default());
         prefs.settings.language = 1;
         manager.save(&prefs).unwrap();
         let operations = baseline.borrow().operations;
@@ -689,12 +711,12 @@ mod checks {
             legacy_fixture(&mut bus.borrow_mut());
             bus.borrow_mut().cut = Some(cut);
             let mut manager = SettingsManager::new(SettingsStore::new(bus.clone()));
-            assert_eq!(manager.load().settings.brightness, 4);
+            assert_eq!(manager.load(), Preferences::default());
             assert!(manager.save(&prefs).is_err());
             drop(manager);
             bus.borrow_mut().cut = None;
             let mut reboot = SettingsManager::new(SettingsStore::new(bus.clone()));
-            assert_eq!(reboot.load().settings.brightness, 4, "creation cut {cut}");
+            assert_eq!(reboot.load().settings.brightness, 3, "creation cut {cut}");
             reboot.save(&prefs).unwrap();
             drop(reboot);
             let mut reboot = SettingsManager::new(SettingsStore::new(bus.clone()));

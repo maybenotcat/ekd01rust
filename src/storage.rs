@@ -118,7 +118,7 @@ impl StoreMount {
     fn owned(bytes: &[u8; 32]) -> bool {
         let word = |offset| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
         word(0) == CLAIM_MAGIC
-            && word(4) == 1
+            && word(4) == ekd01_boot_contract::LAYOUT_VERSION as u32
             && word(8) == STORAGE
             && word(12) == BLOCKS as u32
             && word(24) == crc32(&bytes[..24])
@@ -134,7 +134,12 @@ impl StoreMount {
             }
             DebugUart::log("[LFS] PRIVATE_PARTITION_INITIALIZE\n");
             claim.fill(0);
-            for (offset, value) in [(0, CLAIM_MAGIC), (4, 1), (8, STORAGE), (12, BLOCKS as u32)] {
+            for (offset, value) in [
+                (0, CLAIM_MAGIC),
+                (4, ekd01_boot_contract::LAYOUT_VERSION as u32),
+                (8, STORAGE),
+                (12, BLOCKS as u32),
+            ] {
                 claim[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
             }
             let crc = crc32(&claim[..24]);
@@ -151,22 +156,19 @@ impl StoreMount {
         if state == u32::MAX && !create {
             return Err(Error::NotFound);
         }
-        let mut result = Filesystem::mount_device_mut_with_options(
-            NorBlockDevice::new(self.bus.clone()),
-            Self::options(),
-        );
-        if result.is_err() && state == u32::MAX && create {
+        // An uncommitted claim is a layout reset, even if stale bytes happen
+        // to contain a mountable filesystem. Repeat formatting after a cut.
+        if state == u32::MAX && create {
             DebugUart::log("[LFS] INITIAL_FORMAT\n");
             Filesystem::format_device_lazy_with_options(
                 &mut NorBlockDevice::new(self.bus.clone()),
                 Self::options(),
             )?;
-            result = Filesystem::mount_device_mut_with_options(
-                NorBlockDevice::new(self.bus.clone()),
-                Self::options(),
-            );
         }
-        let fs = result?;
+        let fs = Filesystem::mount_device_mut_with_options(
+            NorBlockDevice::new(self.bus.clone()),
+            Self::options(),
+        )?;
         if state == u32::MAX {
             self.bus
                 .borrow_mut()
@@ -218,11 +220,10 @@ impl StoreMount {
         }
         result
     }
-    pub fn read_legacy(&self, offset: u32, out: &mut [u8]) -> Result<(), Error> {
-        if !matches!(offset, 0x7fe000 | 0x7ff000) || out.len() > SECTOR_BYTES {
-            return Err(Error::OutOfBounds);
-        }
-        self.bus.borrow().read(offset, out).map_err(|_| Error::Io)
+    pub fn read_legacy(&self, _offset: u32, _out: &mut [u8]) -> Result<(), Error> {
+        // Repartitioning intentionally resets preferences and bonds. Never
+        // resurrect historical absolute records outside the new filesystem.
+        Err(Error::NotFound)
     }
     pub fn detach(&mut self) {
         self.fs = None;

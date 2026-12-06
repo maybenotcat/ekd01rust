@@ -36,6 +36,7 @@ include!(concat!(env!("OUT_DIR"), "/build_id.rs"));
 static IMAGE_DESCRIPTOR: [u8; 16] = {
     let mut bytes = *b"EKAP\x01\x00\x01\x00\0\0\0\0\0\0\0\0";
     bytes[5] = if cfg!(feature = "board-uart") { 1 } else { 0 };
+    bytes[6] = ekd01_boot_contract::LAYOUT_VERSION;
     let hex = BUILD_ID.as_bytes();
     let mut i = 0;
     while i < 8 {

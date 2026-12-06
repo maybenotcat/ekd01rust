@@ -9,7 +9,8 @@ pub const STREAM_HEADER_BYTES: usize = 8;
 pub const STREAM_PACKET_BYTES: usize = 244;
 pub const STREAM_DATA_BYTES: usize = STREAM_PACKET_BYTES - STREAM_HEADER_BYTES;
 pub const STREAM_WINDOW_PACKETS: usize = 8;
-pub const SLOT_BYTES: u32 = 0x20_0000;
+pub const SLOT_BYTES: u32 = ekd01_boot_contract::APPLICATION_SLOT_BYTES;
+pub const LAYOUT_VERSION: u8 = ekd01_boot_contract::LAYOUT_VERSION;
 pub const SECTOR_BYTES: u32 = 4096;
 pub const CHECKPOINT_BYTES: u32 = 64 * 1024;
 pub const MAX_CHUNK_BYTES: usize = 1024;
@@ -94,7 +95,7 @@ impl Manifest {
         if bytes.len() != HEADER_BYTES || &bytes[..4] != b"EKOT" || bytes[4] != 1 {
             return Err(Error::Header);
         }
-        if bytes[5] != UpdateTarget::DisplayApplication as u8 || bytes[7] != 1 {
+        if bytes[5] != UpdateTarget::DisplayApplication as u8 || bytes[7] != LAYOUT_VERSION {
             return Err(Error::Unsupported);
         }
         if bytes[52..].iter().any(|byte| *byte != 0) {
@@ -132,7 +133,7 @@ impl Manifest {
         bytes[4] = 1;
         bytes[5] = UpdateTarget::DisplayApplication as u8;
         bytes[6] = self.hardware as u8;
-        bytes[7] = 1; // Physical boot layout version.
+        bytes[7] = LAYOUT_VERSION;
         bytes[8..12].copy_from_slice(&self.image_bytes.to_le_bytes());
         bytes[12..20].copy_from_slice(&self.build_id);
         bytes[20..52].copy_from_slice(&self.sha256);
@@ -143,7 +144,7 @@ impl Manifest {
         if bytes.len() != IMAGE_DESCRIPTOR_BYTES
             || &bytes[..4] != b"EKAP"
             || bytes[4] != 1
-            || bytes[6..8] != [1, 0]
+            || bytes[6..8] != [LAYOUT_VERSION, 0]
             || bytes[8..] != self.build_id
         {
             return Err(Error::Header);
@@ -218,7 +219,7 @@ mod tests {
     #[test]
     fn descriptor_binds_actual_image_hardware_and_build_to_envelope() {
         let manifest = manifest();
-        let mut descriptor = *b"EKAP\x01\x01\x01\x0012345678";
+        let mut descriptor = *b"EKAP\x01\x01\x02\x0012345678";
         assert_eq!(manifest.validate_descriptor(&descriptor), Ok(()));
         descriptor[5] = 0;
         assert_eq!(

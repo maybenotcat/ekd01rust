@@ -8,9 +8,11 @@ use mt2502_hal::{
     registers::NOR_JEDEC_GD25LQ64,
 };
 
-pub const CLAIM: u32 = 0x500000;
-pub const STORAGE: u32 = 0x501000;
-pub const STORAGE_END: u32 = 0x560000;
+pub const CLAIM: u32 = ekd01_boot_contract::SETTINGS.start;
+pub const STORAGE: u32 = CLAIM + SECTOR_BYTES as u32;
+// Keep the persistent radio identity and two historical raw record sectors
+// outside littlefs. The whole reserved settings partition is exactly 768 KiB.
+pub const STORAGE_END: u32 = 0x7fd000;
 
 /// Settings and identity operations keep absolute NOR offsets for compatibility
 /// with existing records. All accesses are bounded to the application data area.

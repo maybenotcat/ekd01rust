@@ -48,7 +48,7 @@ extern "C" fn boot_main(parameters: u32) -> ! {
     soc::Board::initialize_clocks(usb_boot)
         .unwrap_or_else(|error| stop(ekd01_board::error::boot_message(error)));
     soc::Board::initialize_uart();
-    DebugUart::log("[BOOT] EKD01 EMBASSY; single loader; UART1 115200\n");
+    DebugUart::log("[BOOT] EKD01 EMBASSY; UART1 115200\n");
     DebugUart::log("[BOOT] BUILD_ID=");
     DebugUart::log(BUILD_ID);
     DebugUart::log("\n");

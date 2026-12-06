@@ -126,7 +126,7 @@ mod tests {
             bytes[offset..offset + 4].copy_from_slice(&0xe59ff018u32.to_le_bytes());
             bytes[offset + 32..offset + 36].copy_from_slice(&0x10050570u32.to_le_bytes());
         }
-        bytes[0x560..0x570].copy_from_slice(b"EKAP\x01\x01\x01\x00newbuild");
+        bytes[0x560..0x570].copy_from_slice(b"EKAP\x01\x01\x02\x00newbuild");
         let manifest = Manifest {
             hardware: Hardware::Uart,
             image_bytes: size as u32,
@@ -330,7 +330,8 @@ mod tests {
                 Err(Status::Conflict)
             );
             send(&mut engine, &bytes, manifest, 0, size);
-            assert!(engine.io.commits <= 34); // No per-packet journal writes.
+            // Journal frequency follows 64 KiB checkpoints, not packet count.
+            assert!(engine.io.commits <= size.div_ceil(update::CHECKPOINT_BYTES as usize) + 2);
             engine.finish(OWNER, &manifest.sha256).unwrap();
             verify(&mut engine);
             assert_eq!(engine.phase(), Phase::Ready);

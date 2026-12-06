@@ -28,7 +28,7 @@ fn help() {
         cargo flasher verify --kit target/flash-kit [--port COM3] [--bootloaders]\n\
         cargo flasher readback --output backup.bin [--port COM3] [--start 0x0 --length 0x800000]\n\
         cargo flasher format --all [--port COM3]\n\
-        cargo flasher format --start 0x500000 --length 0x60000 [--port COM3]\n\n\
+        cargo flasher format --start 0x740000 --length 0xc0000 [--port COM3]\n\n\
         USB wait defaults to 60 seconds (--wait SECONDS). Without --port, existing\n\
         ports are ignored and the first newly appearing port is selected (any VID/PID).\n\
         Reconnecting an existing port also works. Explicit --port accepts /dev/ttyACM0.\n\
@@ -234,6 +234,12 @@ fn run() -> Result<()> {
                 if bootloaders {
                     agent.bootloaders(&kit.images[..kit.images.len() - 1])?;
                     agent.verify_boot_metadata(&kit.images[..kit.images.len() - 1])?;
+                } else {
+                    // A direct update must not leave the old loader managing
+                    // different ACTIVE/DFU/STATE boundaries after repartitioning.
+                    agent.verify(&kit.images[0]).map_err(|error| format!(
+                        "Installed bootloader differs from this kit. Install the matching layout with download --bootloaders. {error}"
+                    ))?;
                 }
                 agent.application(kit.images.last().unwrap())?;
             }
@@ -257,7 +263,7 @@ fn run() -> Result<()> {
                         Err("Embassy state erase verification failed".into())
                     }
                 })?;
-                println!("BOOT STATE RESET; settings preserved");
+                println!("BOOT STATE RESET; application checks storage layout at startup");
             }
             println!("{} COMPLETE", operation.to_uppercase());
             if operation == "download" && reset {
