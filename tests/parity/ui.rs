@@ -2,6 +2,8 @@
 pub mod data;
 #[path = "../../src/ui/bbs_fw.rs"]
 pub mod bbs_fw;
+#[path = "../../src/ui/bafang_uart.rs"]
+pub mod bafang_uart;
 #[path = "../../src/ui/clients.rs"]
 pub mod clients;
 #[path = "../../src/ui/update.rs"]

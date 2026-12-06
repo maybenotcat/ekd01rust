@@ -31,6 +31,7 @@ pub enum View {
     Diagnostics,
     Information,
     BbsSettings,
+    StockSettings,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -148,6 +149,7 @@ pub struct UiModel {
     pub update: super::update::UpdateMenu,
     pub clients: super::clients::ClientMenu,
     pub bbs: super::bbs_fw::Editor,
+    pub stock: super::bafang_uart::Editor,
     pub battery_pages: usize,
     pub walk: bool,
     pub motor_protocol: crate::motor::mode::MotorProtocol,
@@ -173,6 +175,7 @@ impl UiModel {
             update: super::update::UpdateMenu::default(),
             clients: super::clients::ClientMenu::default(),
             bbs: super::bbs_fw::Editor::default(),
+            stock: super::bafang_uart::Editor::default(),
             battery_pages: 1,
             motor_protocol: preferences.settings.motor_protocol,
             walk: false,
@@ -219,7 +222,13 @@ impl UiModel {
                 return &[Item::Levels, Item::BbsSettings, Item::Back];
             }
             if self.motor_protocol == crate::motor::mode::MotorProtocol::BafangUart {
-                &[Item::Levels, Item::Limit, Item::Wheel, Item::Back]
+                &[
+                    Item::Levels,
+                    Item::Limit,
+                    Item::Wheel,
+                    Item::StockSettings,
+                    Item::Back,
+                ]
             } else {
                 &[Item::Limit, Item::Wheel, Item::Back]
             }
@@ -513,6 +522,10 @@ impl UiModel {
             PairDevice => actions |= Actions::PAIR_DEVICE,
             PairedClients => actions |= Actions::CLIENTS_OPEN,
             FirmwareUpdate => actions |= Actions::UPDATE_OPEN,
+            StockSettings => {
+                self.stock.open();
+                self.navigation.view = View::StockSettings;
+            }
             BbsSettings => {
                 self.bbs.open(
                     self.preferences.settings.bbs_range_mode,
@@ -578,9 +591,7 @@ impl UiModel {
                     self.draft_mut().valid
                 };
                 if !motor_value
-                    || loaded
-                        && !self.motor_busy
-                        && (self.motor_online || self.uart_mode())
+                    || loaded && !self.motor_busy && (self.motor_online || self.uart_mode())
                 {
                     self.navigation.editing = true;
                 }
@@ -634,6 +645,9 @@ impl UiModel {
                     Actions::empty()
                 };
                 self.navigation.combo_fired = true;
+                if self.navigation.view == View::StockSettings {
+                    self.stock.finish_edit();
+                }
                 if self.navigation.view == View::BbsSettings {
                     self.bbs.finish_edit();
                 }
@@ -659,6 +673,13 @@ impl UiModel {
                 self.navigation.combo_fired = false;
             }
             return Actions::empty();
+        }
+        if self.navigation.view == View::StockSettings {
+            self.navigation.repeated |= (keys.pressed | keys.repeat) & 3;
+            if !self.stock.step(keys) {
+                self.navigation.view = View::Menu;
+            }
+            return Actions::REDRAW;
         }
         if self.navigation.view == View::BbsSettings {
             self.navigation.repeated |= (keys.pressed | keys.repeat) & 3;

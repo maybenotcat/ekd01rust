@@ -57,7 +57,7 @@ impl Entry {
     }
 }
 pub struct Poller {
-    entries: [Entry; 11],
+    entries: [Entry; 10],
     next: u32,
     cadence: Cadence,
 }
@@ -74,7 +74,6 @@ impl Poller {
                 Entry::new(Read(Query::Motion), 3, 10, 9),
                 Entry::new(Read(Query::Range), 4, 10, 9),
                 Entry::new(Read(Query::Block60), 5, 25, 6),
-                Entry::new(Read(Query::Range30), 2, 5, 12),
                 Entry::new(Read(Query::Current), 2, 5, 12),
                 Entry::new(Read(Query::Word21), 2, 5, 12),
                 Entry::new(Assist, 3, 6, 12),

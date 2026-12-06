@@ -3,6 +3,8 @@ mod battery;
 pub mod codec;
 mod poll;
 pub mod records;
+pub mod settings;
+pub mod transaction;
 use super::tongsheng::codec::TravelIntegrator;
 use super::uart_support::{LinkState, circumference};
 use super::{
@@ -22,6 +24,7 @@ use poll::{PollCommand, Poller, RequestQueue};
 use records::OriginalResponses;
 
 pub struct BafangUartClient {
+    configuration: transaction::Session,
     battery_monitor: battery::Monitor,
     uart: BridgeUart,
     voltage: BatteryVoltage,
@@ -63,6 +66,7 @@ impl BafangUartClient {
             versions: true,
         };
         Self {
+            configuration: transaction::Session::default(),
             battery_monitor: battery::Monitor::default(),
             uart: BridgeUart::initialize_bafang(),
             voltage: BatteryVoltage::initialize(now),
@@ -87,7 +91,7 @@ impl BafangUartClient {
     }
     /// Queue an original response descriptor; duplicate requests are coalesced.
     pub fn request(&mut self, query: Query) -> RequestResult {
-        if self.status.stop_requested {
+        if self.status.stop_requested || !query.supported_by_stock() {
             return RequestResult::Invalid;
         }
         self.queued.push(query);
@@ -98,10 +102,13 @@ impl BafangUartClient {
     }
     /// Original byte setters retain their opaque names until field semantics are proven.
     pub fn write_byte(&mut self, setting: ByteSetting, value: u8, now: u32) -> RequestResult {
-        if self.status.stop_requested {
+        if self.status.stop_requested || setting != ByteSetting::Value1c {
             return RequestResult::Invalid;
         }
-        if self.pending.is_some() || (now.wrapping_sub(self.next_tx) as i32) < 0 {
+        if self.configuration.busy()
+            || self.pending.is_some()
+            || (now.wrapping_sub(self.next_tx) as i32) < 0
+        {
             return RequestResult::Busy;
         }
         let (packet, length) = setting.encode(value);
@@ -170,6 +177,29 @@ impl BafangUartClient {
     }
 }
 impl MotorBackend for BafangUartClient {
+    fn stock_view(&self) -> Option<&settings::View> {
+        Some(&self.configuration.view)
+    }
+    fn stock_request(&mut self, operation: settings::Operation, _now: u32) -> RequestResult {
+        if self.status.stop_requested {
+            return RequestResult::Offline;
+        }
+        let result = self.configuration.request(operation);
+        if result == RequestResult::Accepted {
+            match operation {
+                settings::Operation::Read(group) => {
+                    DebugUart::hex("[BF_UART] CONFIG_READ", group as u32)
+                }
+                settings::Operation::Write { block, .. } => {
+                    DebugUart::hex("[BF_UART] CONFIG_WRITE", block.group as u32)
+                }
+                settings::Operation::Calibrate(action) => {
+                    DebugUart::hex("[BF_UART] CALIBRATION", action as u32)
+                }
+            }
+        }
+        result
+    }
     fn battery_monitor(&mut self, active: bool, now: u32) {
         if self.status.stop_requested {
             return;
@@ -211,6 +241,11 @@ impl MotorBackend for BafangUartClient {
         self.assist_dirty = true;
         self.lights_dirty = true;
         self.pending = None;
+        // Finish a partially transmitted programming frame before sending stop;
+        // otherwise the motor would consume stop bytes as configuration data.
+        if !self.configuration.transmitting() {
+            self.configuration.cancel();
+        }
         self.next_tx = 0;
     }
     fn force_stop(&mut self) {
@@ -226,7 +261,7 @@ impl MotorBackend for BafangUartClient {
         self.status.telemetry.trip_m = metres;
     }
     fn busy(&self) -> bool {
-        self.limit_dirty
+        self.configuration.busy()
     }
     fn read_basic(&mut self, now: u32) -> RequestResult {
         self.poller = Poller::new(now);
@@ -263,6 +298,7 @@ impl MotorBackend for BafangUartClient {
         if self.status.stopped {
             return;
         }
+        let previous_config_state = self.configuration.view.state;
         self.voltage.service(now);
         if let Some(volts) = self.voltage.voltage(now) {
             // Voltage is local ADC data, not a fabricated motor-current sample.
@@ -276,7 +312,21 @@ impl MotorBackend for BafangUartClient {
             let Some(byte) = self.uart.receive() else {
                 break;
             };
-            if let Some(pending) = self.pending.as_mut() {
+            if self.configuration.receiving() {
+                self.configuration.push(byte);
+                self.link.activity(now, &mut self.status.telemetry);
+                if !self.configuration.receiving() {
+                    if self.configuration.view.state == settings::State::Invalid {
+                        self.status.malformed = self.status.malformed.wrapping_add(1);
+                    } else {
+                        self.status.rx = self.status.rx.wrapping_add(1);
+                        self.status.motor_rx = self.status.motor_rx.wrapping_add(1);
+                        self.status.last_rx = now;
+                        self.status.last_motor_rx = now;
+                    }
+                }
+                self.next_tx = now.wrapping_add(2);
+            } else if let Some(pending) = self.pending.as_mut() {
                 self.link.activity(now, &mut self.status.telemetry);
                 if pending.push(byte) {
                     let query = pending.query;
@@ -298,6 +348,15 @@ impl MotorBackend for BafangUartClient {
                 }
             }
         }
+        if self.configuration.timeout(now) {
+            self.next_tx = now.wrapping_add(32);
+        }
+        if previous_config_state != self.configuration.view.state {
+            DebugUart::hex(
+                "[BF_UART] CONFIG_STATE",
+                self.configuration.view.state as u32,
+            );
+        }
         self.status.uart_errors = self.uart.errors();
         if !self.status.stop_requested {
             self.link.service(now, &mut self.status.telemetry);
@@ -317,6 +376,19 @@ impl MotorBackend for BafangUartClient {
             self.force_stop();
             return;
         }
+        if self.status.stop_requested && self.configuration.transmitting() {
+            if self
+                .configuration
+                .transmit(now, |packet| self.uart.send(packet))
+            {
+                self.status.tx = self.status.tx.wrapping_add(1);
+                self.next_tx = now.wrapping_add(17);
+                if self.configuration.receiving() {
+                    self.configuration.cancel();
+                }
+            }
+            return;
+        }
         if let Some(pending) = self.pending.as_mut() {
             if now.wrapping_sub(pending.sent) >= pending.query.timeout_ticks() {
                 if pending.attempts >= 2 {
@@ -332,6 +404,18 @@ impl MotorBackend for BafangUartClient {
             return;
         }
         if (now.wrapping_sub(self.next_tx) as i32) < 0 || self.stop_sent.is_some() {
+            return;
+        }
+        if self.configuration.receiving() {
+            return;
+        }
+        if self.configuration.busy() && !self.status.stop_requested {
+            if self
+                .configuration
+                .transmit(now, |packet| self.uart.send(packet))
+            {
+                self.status.tx = self.status.tx.wrapping_add(1);
+            }
             return;
         }
         let sent = if self.assist_dirty {

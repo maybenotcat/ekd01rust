@@ -36,6 +36,8 @@ mod stock_keypad;
 #[cfg(test)]
 mod tongsheng_regression;
 mod uart_completion;
+#[cfg(test)]
+mod stock_bafang_settings;
 mod battery_menu;
 #[cfg(test)]
 mod ride_samples;

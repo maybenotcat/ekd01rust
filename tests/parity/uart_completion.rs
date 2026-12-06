@@ -17,7 +17,7 @@ fn response(query: bf::Query) -> Vec<u8> {
 }
 
 #[test]
-fn every_original_bafang_response_passes_through_the_serialized_owner() {
+fn supported_stock_bafang_responses_pass_through_the_serialized_owner() {
     use crate::motor::bafang_can::transfer::RequestResult;
     use crate::{
         motor::{bafang_uart::BafangUartClient, client::MotorBackend},
@@ -27,7 +27,14 @@ fn every_original_bafang_response_passes_through_the_serialized_owner() {
     wire::reset();
     let mut client = BafangUartClient::start(0, &Settings::default());
     for q in bf::Query::ALL {
-        assert_eq!(client.request(q), RequestResult::Accepted);
+        assert_eq!(
+            client.request(q),
+            if q.supported_by_stock() {
+                RequestResult::Accepted
+            } else {
+                RequestResult::Invalid
+            }
+        );
     }
     let mut consumed = 0;
     let mut completed = false;
@@ -43,6 +50,7 @@ fn every_original_bafang_response_passes_through_the_serialized_owner() {
         consumed = output.len();
         if bf::Query::ALL
             .into_iter()
+            .filter(|q| q.supported_by_stock())
             .all(|q| client.responses().get(q).is_some())
         {
             completed = true;
@@ -57,13 +65,13 @@ fn every_original_bafang_response_passes_through_the_serialized_owner() {
     client.controls(5, 1, false, 0);
     assert_eq!(
         client.request(bf::Query::SettingsAck),
-        RequestResult::Accepted
+        RequestResult::Invalid
     );
     let mut writer = BafangUartClient::start(2000, &Settings::default());
     writer.controls(5, 1, false, 0);
     assert_eq!(
         writer.write_byte(bf::ByteSetting::Value0c, 1, 2000),
-        RequestResult::Accepted
+        RequestResult::Invalid
     );
     client.stop();
     assert_eq!(client.request(bf::Query::WheelRate), RequestResult::Invalid);

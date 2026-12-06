@@ -861,3 +861,66 @@ msgstr "Eliminar cliente"
 
 msgid "Cancel"
 msgstr "Cancelar"
+
+msgid "Basic parameters"
+msgstr "Par?metros b?sicos"
+
+msgid "By display"
+msgstr "Seg?n pantalla"
+
+msgid "Current decay"
+msgstr "Ca?da de corriente"
+
+msgid "Current level"
+msgstr "Corriente del nivel"
+
+msgid "Designated assist level"
+msgstr "Asistencia fija"
+
+msgid "Firmware current cap"
+msgstr "L?mite de corriente del firmware"
+
+msgid "Level current limits"
+msgstr "Corriente por nivel"
+
+msgid "Level speed limits"
+msgstr "Velocidad por nivel"
+
+msgid "Live correction"
+msgstr "Correcci?n actual"
+
+msgid "Motor wheel size"
+msgstr "Rueda del motor"
+
+msgid "PAS sensor type"
+msgstr "Tipo de sensor PAS"
+
+msgid "Saved correction"
+msgstr "Correcci?n guardada"
+
+msgid "Slow start"
+msgstr "Arranque suave"
+
+msgid "Speed level"
+msgstr "Velocidad del nivel"
+
+msgid "Speed limit"
+msgstr "L?mite de velocidad"
+
+msgid "Start current"
+msgstr "Corriente inicial"
+
+msgid "Stock motor settings"
+msgstr "Ajustes del motor original"
+
+msgid "Stop decay"
+msgstr "Ca?da al parar"
+
+msgid "Throttle mode"
+msgstr "Modo de acelerador"
+
+msgid "Voltage calibration"
+msgstr "Calibraci?n de tensi?n"
+
+msgid "Work mode"
+msgstr "Modo de trabajo"

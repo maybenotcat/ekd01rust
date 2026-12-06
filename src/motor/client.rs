@@ -16,6 +16,16 @@ use crate::preferences::Settings;
 use alloc::boxed::Box;
 
 pub trait MotorBackend: Send {
+    fn stock_view(&self) -> Option<&super::bafang_uart::settings::View> {
+        None
+    }
+    fn stock_request(
+        &mut self,
+        _operation: super::bafang_uart::settings::Operation,
+        _now: u32,
+    ) -> RequestResult {
+        RequestResult::Invalid
+    }
     /// One-shot adoption of a backend's configured startup level by the UI.
     fn take_startup_assist(&mut self) -> Option<u8> {
         None
@@ -55,6 +65,16 @@ pub struct MotorOwner {
     backend: Box<dyn MotorBackend>,
 }
 impl MotorOwner {
+    pub fn stock_view(&self) -> Option<&super::bafang_uart::settings::View> {
+        self.backend.stock_view()
+    }
+    pub fn stock_request(
+        &mut self,
+        operation: super::bafang_uart::settings::Operation,
+        now: u32,
+    ) -> RequestResult {
+        self.backend.stock_request(operation, now)
+    }
     pub fn take_startup_assist(&mut self) -> Option<u8> {
         self.backend.take_startup_assist()
     }

@@ -8,6 +8,9 @@ export { ClientRow } from "types.slint";
 import { RidePage } from "ride.slint";
 import { InformationPage } from "information.slint";
 import { BatteryPage } from "battery.slint";
+import { StockSettingsPage } from "bafang-uart-settings.slint";
+export { StockRow } from "types.slint";
+import { StockRow } from "types.slint";
 import { BbsSettingsPage } from "bbs-settings.slint";
 import { BbsRow } from "types.slint";
 export { BbsRow } from "types.slint";
@@ -68,6 +71,11 @@ export component Dashboard inherits Window {
     in property <[BatteryRow]> battery-rows;
     in property <int> battery-page;
     in property <int> battery-pages: 1;
+    in property <[StockRow]> stock-rows;
+    in property <int> stock-selected;
+    in property <int> stock-page:300;
+    in property <bool> stock-editing;
+    in property <StatusCode> stock-result;
     in property <[BbsRow]> bbs-rows;
     in property <int> bbs-selected;
     in property <int> bbs-group:100;
@@ -132,6 +140,10 @@ export component Dashboard inherits Window {
     if root.view == Screen.ride: RidePage {
         statistics: root.statistics; imperial: root.imperial;
         status: root.status; status-error: root.status-error;
+    }
+    if root.view == Screen.stock-settings: StockSettingsPage {
+        rows:root.stock-rows;selected:root.stock-selected;page:root.stock-page;
+        editing:root.stock-editing;result:root.stock-result;
     }
     if root.view == Screen.bbs-settings: BbsSettingsPage {
         rows:root.bbs-rows;selected:root.bbs-selected;group:root.bbs-group;

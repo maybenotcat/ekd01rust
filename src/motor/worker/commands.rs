@@ -16,6 +16,7 @@ pub(super) enum Request {
     ReadBlock(BlockId),
     ApplyBlock(BlockId, ParameterBlock, u32),
     Bbs(Operation),
+    Stock(crate::motor::bafang_uart::settings::Operation),
 }
 impl Request {
     fn admit(self, owner: &mut MotorOwner, now: u32) -> RequestResult {
@@ -28,6 +29,7 @@ impl Request {
             Self::ApplyBasic(values) => owner.apply_basic(values, now),
             Self::ReadBlock(id) => owner.read_block(id, now),
             Self::ApplyBlock(id, block, revision) => owner.apply_block(id, block, revision, now),
+            Self::Stock(operation) => owner.stock_request(operation, now),
             Self::Bbs(operation) => owner.bbs_request(operation, now),
         }
     }
@@ -37,6 +39,7 @@ impl Request {
 pub(super) struct Snapshot {
     pub(super) status: BikeStatus,
     pub(super) bbs: Option<View>,
+    pub(super) stock: Option<crate::motor::bafang_uart::settings::View>,
     pub(super) busy: bool,
 }
 impl Snapshot {
@@ -44,6 +47,7 @@ impl Snapshot {
         Self {
             status: *owner.status(),
             bbs: owner.bbs_view().copied(),
+            stock: owner.stock_view().copied(),
             busy: owner.busy(),
         }
     }

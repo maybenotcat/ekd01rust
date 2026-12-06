@@ -350,6 +350,9 @@ impl Application {
         if let Some(assist) = self.motor.take_startup_assist() {
             self.model.assist = assist;
         }
+        if let Some(view) = self.motor.stock_view() {
+            self.model.stock.synchronize(view);
+        }
         if let Some(view) = self.motor.bbs_view() {
             self.model.bbs.synchronize(view);
         }
@@ -462,6 +465,10 @@ impl Application {
         let mut first_service = true;
         loop {
             let now = Timer::now();
+            if let Some(operation) = self.model.stock.pending() {
+                let result = self.motor.stock_request(operation, now);
+                self.model.stock.delivered(result);
+            }
             if let Some(request) = self.model.bbs.pending() {
                 use crate::ui::bbs_fw::Request;
                 let result = match request {

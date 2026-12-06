@@ -1,0 +1,77 @@
+import { PageFrame } from "components.slint";
+import { StockRow, StatusCode } from "types.slint";
+import { UiText } from "text.slint";
+
+export global StockText {
+    public pure function label(id:int,index:int)->string {
+        if (id==0) {return @tr("Low voltage cutoff");}
+        if (id==1) {return @tr("Maximum current");}
+        if (id==2) {return @tr("Current level") + " \{index}";}
+        if (id==12) {return @tr("Speed level") + " \{index}";}
+        if (id==22) {return @tr("Motor wheel size");}
+        if (id==23) {return @tr("Wheel sensor signals");}
+        if (id==100) {return @tr("PAS sensor type");}
+        if (id==101 || id==203) {return @tr("Designated assist level");}
+        if (id==102 || id==204) {return @tr("Speed limit");}
+        if (id==103 || id==205) {return @tr("Start current");}
+        if (id==104) {return @tr("Slow start");}
+        if (id==105) {return @tr("PAS start pulses");}
+        if (id==106) {return @tr("Work mode");}
+        if (id==107) {return @tr("PAS stop delay");}
+        if (id==108) {return @tr("Current decay");}
+        if (id==109) {return @tr("Stop decay");}
+        if (id==110) {return @tr("PAS keep current");}
+        if (id==200) {return @tr("Throttle start voltage");}
+        if (id==201) {return @tr("Throttle end voltage");}
+        if (id==202) {return @tr("Throttle mode");}
+        if (id==300) {return @tr("Stock motor settings");}
+        if (id==301) {return @tr("Basic parameters");}
+        if (id==302) {return @tr("Level current limits");}
+        if (id==303) {return @tr("Level speed limits");}
+        if (id==304) {return "PAS";}
+        if (id==305) {return @tr("Throttle");}
+        if (id==306) {return @tr("Voltage calibration");}
+        if (id==307) {return @tr("Information");}
+        if (id==398) {return @tr("Reload configuration");}
+        if (id==399) {return @tr("Back");}
+        if (id==400) {return @tr("Live correction");}
+        if (id==401) {return @tr("Saved correction");}
+        if (id==402) {return @tr("Firmware version");}
+        if (id==403) {return @tr("Firmware current cap");}
+        return "";
+    }
+    public pure function value(row:StockRow)->string {
+        if (row.text!="") {return row.text;}
+        if (row.navigation) {return ">";}
+        if (!row.available) {return "--";}
+        let id=row.label;let n=row.value;
+        if (n==255 && (id==101 || id==102 || id==203 || id==204)) {return @tr("By display");}
+        if (n==255 && id==106) {return @tr("Default");}
+        if (id==0) {return "\{n} V";}
+        if (id==1 || id==403) {return "\{n} A";}
+        if (id==2 || id==12 || id==103 || id==110 || id==205) {return "\{n}%";}
+        if (id==22) {return "\{floor(n/2)}.\{mod(n,2)*5} " + @tr("inch");}
+        if (id==102 || id==204) {return "\{n} km/h";}
+        if (id==200 || id==201) {return "\{floor(n/10)}.\{mod(n,10)} V";}
+        // Raw sensor/mode/timing selectors are kept numeric until their units
+        // and names have been traced beyond the stock input validator.
+        return "\{n}";
+    }
+}
+export component StockSettingsPage inherits PageFrame {
+    in property <[StockRow]> rows;
+    in property <int> selected;
+    in property <int> page:300;
+    in property <bool> editing;
+    in property <StatusCode> result;
+    title:StockText.label(root.page,0);
+    status:root.editing ? @tr("Edit") : UiText.status(root.result);
+    private property <int> first:floor(root.selected/5)*5;
+    for row[index] in root.rows: Rectangle {
+        visible:index>=root.first && index<root.first+5;
+        x:8px;y:38px+mod(index,5)*35px;width:304px;height:34px;border-radius:4px;
+        background:index==root.selected ? (root.editing ? #276045 : #28466b) : #1c2939;
+        Text {x:8px;y:0px;width:288px;height:17px;vertical-alignment:center;text:StockText.label(row.label,row.index);font-size:12px;color:white;overflow:elide;}
+        Text {x:8px;y:17px;width:288px;height:17px;vertical-alignment:center;horizontal-alignment:right;text:StockText.value(row);font-size:12px;color:white;overflow:elide;}
+    }
+}

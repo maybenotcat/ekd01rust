@@ -16,6 +16,7 @@ use slint::{
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel},
     },
 };
+pub mod bafang_uart;
 pub mod bbs_fw;
 mod bindings;
 pub mod clients;
@@ -67,6 +68,7 @@ pub struct UserInterface {
     menu_items: Rc<slint::VecModel<MenuEntry>>,
     battery_rows: Rc<slint::VecModel<BatteryRow>>,
     bbs_rows: Rc<slint::VecModel<BbsRow>>,
+    stock_rows: Rc<slint::VecModel<StockRow>>,
     clients_rows: Rc<slint::VecModel<ClientRow>>,
     first_frame: bool,
     language: core::cell::Cell<Option<u8>>,
@@ -92,6 +94,8 @@ impl UserInterface {
         let menu_items = Rc::new(slint::VecModel::default());
         let battery_rows = Rc::new(slint::VecModel::default());
         let bbs_rows = Rc::new(slint::VecModel::default());
+        let stock_rows = Rc::new(slint::VecModel::default());
+        component.set_stock_rows(stock_rows.clone().into());
         let clients_rows = Rc::new(slint::VecModel::default());
         component.set_clients_rows(clients_rows.clone().into());
         component.set_bbs_rows(bbs_rows.clone().into());
@@ -109,6 +113,7 @@ impl UserInterface {
             menu_items,
             battery_rows,
             bbs_rows,
+            stock_rows,
             clients_rows,
             first_frame: true,
             language: core::cell::Cell::new(None),

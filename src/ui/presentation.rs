@@ -1,7 +1,7 @@
 use super::{
     BatteryField, BatteryRow, BbsRow, ClientRow, CounterValue, DashboardData, DiagnosticsData,
-    DisplayValue, InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, UserInterface,
-    ValueKind,
+    DisplayValue, InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, StockRow,
+    UserInterface, ValueKind,
     data::Item,
     model::{Page, UiModel, View},
 };
@@ -747,6 +747,36 @@ impl UserInterface {
             StatusCode::None
         });
         match model.navigation.view {
+            View::StockSettings => {
+                use super::bafang_uart::Kind;
+                use crate::motor::bafang_uart::settings::State;
+                let editor = &model.stock;
+                let rows = editor.rows().into_iter().map(|row| StockRow {
+                    label: row.label as i32, index: row.index as i32,
+                    value: row.value.unwrap_or(0), available: row.value.is_some(),
+                    navigation: matches!(row.kind, Kind::Page(_) | Kind::Back | Kind::Reload),
+                    text: if row.label == 402 {
+                        editor.draft.filter(|b| b.group == crate::motor::bafang_uart::settings::Group::Identification)
+                            .and_then(|b| core::str::from_utf8(b.bytes()).ok().map(slint::SharedString::from)).unwrap_or_default()
+                    } else { slint::SharedString::default() },
+                }).collect();
+                Self::update_model(&self.stock_rows, rows);
+                c.set_stock_selected(editor.selected as i32);
+                c.set_stock_page(editor.page as i32);
+                c.set_stock_editing(editor.editing);
+                c.set_stock_result(match editor.view.state {
+                    State::Idle => StatusCode::ReadFirst,
+                    State::Queued => StatusCode::Queued,
+                    State::Reading => StatusCode::Reading,
+                    State::Writing => StatusCode::Writing,
+                    State::Verifying => StatusCode::Verifying,
+                    State::Ready => StatusCode::Loaded,
+                    State::Verified => StatusCode::Verified,
+                    State::Timeout => StatusCode::Timeout,
+                    State::Invalid => StatusCode::Invalid,
+                    State::Mismatch => StatusCode::Mismatch,
+                });
+            }
             View::BbsSettings => {
                 Self::update_model(&self.bbs_rows, p.bbs_rows());
                 c.set_bbs_selected(model.bbs.selected as i32);

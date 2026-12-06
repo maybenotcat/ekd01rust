@@ -83,6 +83,18 @@ pub enum Query {
     Word21 = 27,
 }
 impl Query {
+    /// Present in both stock CRR10E dispatch tables (24CF).
+    pub const fn supported_by_stock(self) -> bool {
+        !matches!(
+            self,
+            Self::AlternateSpeed
+                | Self::LightState
+                | Self::Settings
+                | Self::SettingsAck
+                | Self::Word28
+                | Self::Range30
+        )
+    }
     pub const ALL: [Self; 24] = [
         Self::AlternateSpeed,
         Self::Range,

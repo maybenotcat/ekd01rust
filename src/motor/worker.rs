@@ -80,6 +80,16 @@ impl MotorClient {
     pub fn status(&self) -> &BikeStatus {
         &self.snapshot.status
     }
+    pub fn stock_view(&self) -> Option<&crate::motor::bafang_uart::settings::View> {
+        self.snapshot.stock.as_ref()
+    }
+    pub fn stock_request(
+        &mut self,
+        operation: crate::motor::bafang_uart::settings::Operation,
+        _: u32,
+    ) -> RequestResult {
+        self.request(Request::Stock(operation))
+    }
     pub fn bbs_view(&self) -> Option<&View> {
         self.snapshot.bbs.as_ref()
     }

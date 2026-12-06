@@ -54,6 +54,7 @@ pub enum Item {
     BatterySource,
     MotorProtocol,
     BbsSettings,
+    StockSettings,
     PairDevice,
     BluetoothSettings,
 }

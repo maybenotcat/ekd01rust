@@ -59,6 +59,7 @@ impl From<Item> for MenuItem {
             Item::FlipScreen => Self::FlipScreen,
             Item::BatterySource => Self::BatterySource,
             Item::MotorProtocol => Self::MotorProtocol,
+            Item::StockSettings => Self::StockSettings,
             Item::BbsSettings => Self::BbsSettings,
             Item::PairDevice => Self::PairDevice,
             Item::PairedClients => Self::PairedClients,
@@ -92,6 +93,7 @@ impl From<View> for Screen {
             View::Menu => Self::Menu,
             View::Diagnostics => Self::Diagnostics,
             View::Information => Self::Information,
+            View::StockSettings => Self::StockSettings,
             View::BbsSettings => Self::BbsSettings,
         }
     }

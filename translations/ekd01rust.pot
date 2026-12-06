@@ -987,3 +987,66 @@ msgstr ""
 
 msgid "Cancel"
 msgstr ""
+
+msgid "Basic parameters"
+msgstr ""
+
+msgid "By display"
+msgstr ""
+
+msgid "Current decay"
+msgstr ""
+
+msgid "Current level"
+msgstr ""
+
+msgid "Designated assist level"
+msgstr ""
+
+msgid "Firmware current cap"
+msgstr ""
+
+msgid "Level current limits"
+msgstr ""
+
+msgid "Level speed limits"
+msgstr ""
+
+msgid "Live correction"
+msgstr ""
+
+msgid "Motor wheel size"
+msgstr ""
+
+msgid "PAS sensor type"
+msgstr ""
+
+msgid "Saved correction"
+msgstr ""
+
+msgid "Slow start"
+msgstr ""
+
+msgid "Speed level"
+msgstr ""
+
+msgid "Speed limit"
+msgstr ""
+
+msgid "Start current"
+msgstr ""
+
+msgid "Stock motor settings"
+msgstr ""
+
+msgid "Stop decay"
+msgstr ""
+
+msgid "Throttle mode"
+msgstr ""
+
+msgid "Voltage calibration"
+msgstr ""
+
+msgid "Work mode"
+msgstr ""
