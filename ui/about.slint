@@ -13,6 +13,7 @@ export component AboutPage inherits PageFrame {
     Text { x: 14px; y: 70px; width: 292px; height: 30px; text: root.build-id; color: white; font-size: 20px; }
     Text { x: 14px; y: 118px; width: 292px; height: 24px; text: @tr("Commit"); color: white; font-size: 14px; }
     Text { x: 14px; y: 144px; width: 292px; height: 30px; text: root.git-commit == "unknown" ? @tr("Unknown") : root.git-commit; color: white; font-size: 20px; }
-    Text { x: 14px; y: 176px; width: 292px; height: 18px; visible: root.git-modified; text: @tr("+ modified"); color: white; font-size: 14px; }
-    Text { x: 14px; y: 196px; width: 292px; height: 20px; text: "EKD01 " + root.hardware; color: white; font-size: 16px; }
+    Text { x: 14px; y: 176px; width: 190px; height: 18px; visible: root.git-modified; text: @tr("+ modified"); color: white; font-size: 14px; }
+    Text { x: 210px; y: 176px; width: 96px; height: 18px; text: "EKD01 " + root.hardware; color: white; font-size: 14px; horizontal-alignment: right; }
+    Text { x: 14px; y: 199px; width: 292px; height: 18px; text: "github.com/maybenotcat/ekd01rust"; color: white; font-size: 12px; }
 }
