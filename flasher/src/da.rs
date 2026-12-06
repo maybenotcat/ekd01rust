@@ -6,7 +6,7 @@ use crate::{
 };
 use std::{
     io::{Read, Write},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub const BLOCK: usize = 4096;
@@ -201,9 +201,15 @@ impl<T: Read + Write> DownloadAgent<T> {
     }
     fn packet(&mut self, bytes: &[u8]) -> Result<()> {
         for _ in 0..4 {
-            self.wire.send(&[ACK])?;
-            self.wire.send(bytes)?;
-            self.wire.send(&sum16(bytes).to_be_bytes())?;
+            self.wire
+                .send(&[ACK])
+                .map_err(|error| format!("{error}; sending packet marker"))?;
+            self.wire.send(bytes).map_err(|error| {
+                format!("{error}; sending packet payload ({} bytes)", bytes.len())
+            })?;
+            self.wire
+                .send(&sum16(bytes).to_be_bytes())
+                .map_err(|error| format!("{error}; sending packet checksum"))?;
             match self.wire.byte()? {
                 CONTINUE => return Ok(()),
                 NACK => {
@@ -259,8 +265,13 @@ impl<T: Read + Write> DownloadAgent<T> {
     }
     fn download_packets(&mut self, image: &Image) -> Result<()> {
         let mut last = 101;
+        let started = Instant::now();
         for (index, chunk) in image.bytes.chunks(BLOCK).enumerate() {
-            self.packet(chunk)?;
+            let confirmed = index * BLOCK;
+            self.packet(chunk).map_err(|error| format!(
+                "{error}\nFailed packet: file offset=0x{confirmed:08X}, flash=0x{:08X}, length={}\nConfirmed before packet: {confirmed}/{} bytes; elapsed={:.3}s. The failed packet may be partially written; reconnect and restart Download, not an offset resume.",
+                image.physical as usize + confirmed, chunk.len(), image.bytes.len(), started.elapsed().as_secs_f64()
+            ))?;
             let percent = ((index * BLOCK + chunk.len()) * 100 / image.bytes.len()) as u32;
             if percent / 5 != last / 5 || percent == 100 {
                 println!("DOWNLOAD {}: {percent}%", image.name);
@@ -331,6 +342,65 @@ mod tests {
     use crate::wire::tests::Script;
     fn ready(bytes: &[u8]) -> DownloadAgent<Script> {
         DownloadAgent::from_ready(Wire::new(Script::new(bytes)), crate::images::FLASH_BYTES)
+    }
+    #[test]
+    fn download_error_reports_confirmed_offset_after_partial_usb_write() {
+        struct DisconnectingLink {
+            script: Script,
+            remaining: usize,
+        }
+        impl Read for DisconnectingLink {
+            fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+                self.script.read(bytes)
+            }
+        }
+        impl Write for DisconnectingLink {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if self.remaining == 0 {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::BrokenPipe,
+                        "USB disconnected",
+                    ));
+                }
+                let count = bytes.len().min(self.remaining);
+                self.remaining -= count;
+                self.script.output.extend_from_slice(&bytes[..count]);
+                Ok(count)
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let link = DisconnectingLink {
+            script: Script::new(&[CONTINUE]),
+            remaining: 1 + BLOCK + 2 + 1 + 32,
+        };
+        let mut da = DownloadAgent::from_ready(Wire::new(link), crate::images::FLASH_BYTES);
+        let image = Image {
+            name: "test".into(),
+            bytes: vec![0; 2 * BLOCK],
+            kind: 0x100,
+            load: 0x10050000,
+            physical: 0x50000,
+            content: 0,
+            jump: 0,
+            attributes: 3,
+            boot_attributes: 0,
+        };
+        let error = da.download_packets(&image).unwrap_err();
+        for expected in [
+            "sending packet payload",
+            "file offset=0x00001000",
+            "flash=0x00051000",
+            "4096/8192",
+            "may be partially written",
+        ] {
+            assert!(error.contains(expected), "{error}");
+        }
+        assert_eq!(
+            da.wire.transport.script.output.len(),
+            1 + BLOCK + 2 + 1 + 32
+        );
     }
     #[test]
     fn initialization_consumes_exact_original_info_and_sram_ready_trailers() {

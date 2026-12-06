@@ -6,6 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+const READ_POLL_TIMEOUT: Duration = Duration::from_millis(50);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(15);
+
 fn port_names() -> Result<Vec<String>> {
     Ok(serialport::available_ports()
         .map_err(|e| e.to_string())?
@@ -80,7 +83,7 @@ pub fn wait(name: Option<&str>, timeout: Duration) -> Result<SerialLink> {
         };
         if let Some(name) = candidate {
             match serialport::new(&name, 115200)
-                .timeout(Duration::from_millis(50))
+                .timeout(READ_POLL_TIMEOUT)
                 .data_bits(serialport::DataBits::Eight)
                 .parity(serialport::Parity::None)
                 .stop_bits(serialport::StopBits::One)
@@ -91,7 +94,11 @@ pub fn wait(name: Option<&str>, timeout: Duration) -> Result<SerialLink> {
                     port.clear(serialport::ClearBuffer::Input)
                         .map_err(|e| e.to_string())?;
                     println!("Opened {name}");
-                    return Ok(SerialLink(port));
+                    println!("USB I/O: read polling 50ms; write timeout 15s");
+                    return Ok(SerialLink {
+                        port,
+                        timeout: READ_POLL_TIMEOUT,
+                    });
                 }
                 Err(error) => last_error = error.to_string(),
             }
@@ -137,17 +144,35 @@ mod tests {
         );
     }
 }
-pub struct SerialLink(pub Box<dyn SerialPort>);
+pub struct SerialLink {
+    port: Box<dyn SerialPort>,
+    timeout: Duration,
+}
+impl SerialLink {
+    fn select_timeout(&mut self, timeout: Duration) -> io::Result<()> {
+        // SerialPort::set_timeout configures BOTH read and write timeouts on
+        // Windows. Short polling reads must not impose a 50ms WriteFile limit
+        // while the original DA is busy programming/erasing NOR flash.
+        if self.timeout != timeout {
+            self.port.set_timeout(timeout).map_err(io::Error::other)?;
+            self.timeout = timeout;
+        }
+        Ok(())
+    }
+}
 impl io::Read for SerialLink {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.0.read(bytes)
+        self.select_timeout(READ_POLL_TIMEOUT)?;
+        self.port.read(bytes)
     }
 }
 impl io::Write for SerialLink {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.write(bytes)
+        self.select_timeout(WRITE_TIMEOUT)?;
+        self.port.write(bytes)
     }
     fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
+        self.select_timeout(WRITE_TIMEOUT)?;
+        self.port.flush()
     }
 }
