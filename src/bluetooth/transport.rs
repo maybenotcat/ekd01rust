@@ -87,6 +87,10 @@ impl Transport for HciTransport {
             return Err(TransportError::packet());
         }
         self.exact(&mut raw[header..header + length]).await?;
+        if header == 2 && raw[0] == 0x05 && length == 4 {
+            // Public HCI disconnect reason; never log bonding keys or payloads.
+            crate::soc::DebugUart::hex("[BLE] HCI_DISCONNECT_REASON", raw[5] as u32);
+        }
         if self.radio_version_override
             && header == 2
             && length == 4

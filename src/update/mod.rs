@@ -178,7 +178,12 @@ impl DisplayUpdate {
         if let Some(ram) = self.ram.as_mut().filter(|r| r.peer == peer) {
             // Missing/out-of-order data is not accepted. The next barrier reports
             // the unchanged prefix, so the sender retries rather than overruns.
-            let _ = ram.push(token, offset, bytes);
+            let before = ram.received();
+            if ram.push(token, offset, bytes).is_ok()
+                && (before == 0 || before / 65536 != ram.received() / 65536)
+            {
+                crate::soc::DebugUart::hex("[OTA] RAM_RECEIVED", ram.received());
+            }
         }
     }
     pub fn activated(&self) -> bool {

@@ -166,8 +166,9 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                         let mut fragments = ekd01_app_protocol::Reassembler::default();
                         loop {
                             match connection.next().await {
-                                GattConnectionEvent::Disconnected { .. } => {
-                                    DebugUart::log("[BLE] DISCONNECTED\n");
+                                GattConnectionEvent::Disconnected { reason } => {
+                                    use core::fmt::Write;
+                                    let _ = writeln!(DebugUart, "[BLE] DISCONNECTED: {reason:?}");
                                     break;
                                 }
                                 GattConnectionEvent::PassKeyDisplay(passkey) => {
