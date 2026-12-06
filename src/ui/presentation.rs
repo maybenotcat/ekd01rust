@@ -182,8 +182,6 @@ impl Presenter<'_> {
         };
         if self.model.motor_busy && !self.bike.active {
             StatusCode::Offline
-        } else if !self.model.motor_busy && self.model.assist != 0 {
-            StatusCode::Neutral
         } else {
             status
         }

@@ -57,14 +57,76 @@ fn every_original_bafang_response_passes_through_the_serialized_owner() {
     client.controls(5, 1, false, 0);
     assert_eq!(
         client.request(bf::Query::SettingsAck),
-        RequestResult::NeedsNeutral
+        RequestResult::Accepted
     );
+    let mut writer = BafangUartClient::start(2000, &Settings::default());
+    writer.controls(5, 1, false, 0);
     assert_eq!(
-        client.write_byte(bf::ByteSetting::Value0c, 1, 2000),
-        RequestResult::NeedsNeutral
+        writer.write_byte(bf::ByteSetting::Value0c, 1, 2000),
+        RequestResult::Accepted
     );
     client.stop();
     assert_eq!(client.request(bf::Query::WheelRate), RequestResult::Invalid);
+}
+
+#[test]
+fn uart_settings_accept_nonzero_assist_without_changing_controls() {
+    use crate::{
+        motor::{
+            bafang_can::transfer::RequestResult, bafang_uart::BafangUartClient,
+            client::MotorBackend, tongsheng::TongshengClient,
+        },
+        preferences::Settings,
+        soc::bridge_uart as wire,
+    };
+    wire::reset();
+    let settings = Settings::default();
+    let mut bafang = BafangUartClient::start(0, &settings);
+    bafang.controls(5, 3, true, 0);
+    assert_eq!(
+        bafang.apply_basic([3000, 260, 2074], 0),
+        RequestResult::Accepted
+    );
+    assert_eq!(bafang.status().assist, 3);
+    assert!(bafang.status().lights);
+    let mut tongsheng = TongshengClient::start(0, &settings);
+    tongsheng.controls(5, 3, true, 0);
+    assert_eq!(
+        tongsheng.apply_basic([3000, 260, 2074], 0),
+        RequestResult::Accepted
+    );
+    assert_eq!(tongsheng.status().assist, 3);
+    assert!(tongsheng.status().lights);
+}
+
+#[test]
+fn motor_menu_allows_editing_loaded_settings_with_assist_enabled() {
+    use crate::{
+        input::ButtonEvents,
+        preferences::Preferences,
+        ui::{
+            data::Item,
+            model::{Page, UiModel},
+        },
+    };
+    let mut model = UiModel::new(Preferences::default());
+    model.assist = 3;
+    model.motor_online = true;
+    model.motor_readback(2500, 260, 2074);
+    model.navigation.view = crate::ui::model::View::Menu;
+    model.enter(Page::Motor);
+    model.navigation.selected = (0..model.count())
+        .find(|&row| model.item(row) == Item::Limit)
+        .unwrap();
+    model.step(
+        ButtonEvents {
+            short: 4,
+            ..Default::default()
+        },
+        0,
+    );
+    assert!(model.navigation.editing);
+    assert_eq!(model.assist, 3);
 }
 
 #[test]

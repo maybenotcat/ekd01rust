@@ -16,6 +16,36 @@ pub enum BasicStatus {
     Busy,
     Neutral,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_check_keeps_link_and_busy_guards_without_assist_restrictions() {
+        let mut status = BikeStatus {
+            active: true,
+            motor_rx: 1,
+            last_motor_rx: 100,
+            assist: 5,
+            ..Default::default()
+        };
+        assert_eq!(
+            status.request_check(100, false, true),
+            RequestResult::Accepted
+        );
+        assert_eq!(status.request_check(100, true, true), RequestResult::Busy);
+        assert_eq!(
+            status.request_check(500, false, true),
+            RequestResult::Offline
+        );
+        status.stop_requested = true;
+        assert_eq!(
+            status.request_check(100, false, true),
+            RequestResult::Offline
+        );
+    }
+}
 #[derive(Clone, Copy, Default)]
 pub struct BikeStatus {
     pub battery_info: super::battery_info::BatteryInfo,
@@ -58,17 +88,20 @@ impl BikeStatus {
     pub fn voltage_fresh(&self, now: u32) -> bool {
         self.mcu_voltage_valid && now.wrapping_sub(self.mcu_voltage_tick) < 384
     }
-    pub(super) fn request_check(&self, now: u32, busy: bool, neutral: bool) -> RequestResult {
+    pub(super) fn request_check(
+        &self,
+        now: u32,
+        busy: bool,
+        require_motor_online: bool,
+    ) -> RequestResult {
         if busy {
             RequestResult::Busy
         } else if !self.active
             || self.stop_requested
             || self.stopped
-            || neutral && !self.motor_online(now)
+            || require_motor_online && !self.motor_online(now)
         {
             RequestResult::Offline
-        } else if neutral && self.assist != 0 {
-            RequestResult::NeedsNeutral
         } else {
             RequestResult::Accepted
         }

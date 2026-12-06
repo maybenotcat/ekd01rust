@@ -158,9 +158,6 @@ impl MotorBackend for TongshengClient {
         RequestResult::Accepted
     }
     fn apply_basic(&mut self, values: [u16; 3], _now: u32) -> RequestResult {
-        if self.status.assist != 0 || self.command.walk {
-            return RequestResult::NeedsNeutral;
-        }
         if !(1000..=6000).contains(&values[0]) || !(50..=350).contains(&values[1]) {
             return RequestResult::Invalid;
         }

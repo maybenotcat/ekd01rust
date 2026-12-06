@@ -581,7 +581,6 @@ impl UiModel {
                     || loaded
                         && !self.motor_busy
                         && (self.motor_online || self.uart_mode())
-                        && self.assist == 0
                 {
                     self.navigation.editing = true;
                 }

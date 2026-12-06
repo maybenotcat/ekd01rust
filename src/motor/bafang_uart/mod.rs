@@ -90,9 +90,6 @@ impl BafangUartClient {
         if self.status.stop_requested {
             return RequestResult::Invalid;
         }
-        if query == Query::SettingsAck && (self.status.assist != 0 || self.walk) {
-            return RequestResult::NeedsNeutral;
-        }
         self.queued.push(query);
         RequestResult::Accepted
     }
@@ -103,9 +100,6 @@ impl BafangUartClient {
     pub fn write_byte(&mut self, setting: ByteSetting, value: u8, now: u32) -> RequestResult {
         if self.status.stop_requested {
             return RequestResult::Invalid;
-        }
-        if self.status.assist != 0 || self.walk {
-            return RequestResult::NeedsNeutral;
         }
         if self.pending.is_some() || (now.wrapping_sub(self.next_tx) as i32) < 0 {
             return RequestResult::Busy;
@@ -240,9 +234,6 @@ impl MotorBackend for BafangUartClient {
         RequestResult::Accepted
     }
     fn apply_basic(&mut self, values: [u16; 3], _now: u32) -> RequestResult {
-        if self.status.assist != 0 || self.walk {
-            return RequestResult::NeedsNeutral;
-        }
         if !(1000..=6000).contains(&values[0]) || !(50..=350).contains(&values[1]) {
             return RequestResult::Invalid;
         }
@@ -374,11 +365,6 @@ impl MotorBackend for BafangUartClient {
             ok
         } else if !self.status.stop_requested && self.queued.front().is_some() {
             let query = self.queued.front().unwrap();
-            // A queued settings command must not outlive its neutral precondition.
-            if query == Query::SettingsAck && (self.status.assist != 0 || self.walk) {
-                self.queued.pop();
-                return;
-            }
             let ok = self.uart.send(query.request());
             if ok {
                 self.pending = Some(Pending::new(query, now));
