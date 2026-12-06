@@ -149,18 +149,20 @@ fn speed_filters_follow_original_rounding_and_stop_rules() {
     let mut tse = tse::SpeedDecoder::default();
     let mut reply = tse::Reply {
         battery_code: 12,
-        power_raw: 0,
+        current_raw: 0,
+        status: 0,
+        torque_adc_div8: 0,
         error: Some(0),
-        half_ms_period: 500,
+        period_2ms: 500,
     };
     assert_eq!(tse.update(&reply, 260), 740);
-    reply.half_ms_period = 250;
+    reply.period_2ms = 250;
     assert_eq!(tse.update(&reply, 260), 1110);
-    reply.half_ms_period = 0;
+    reply.period_2ms = 0;
     assert_eq!(tse.update(&reply, 260), 0);
-    reply.half_ms_period = 0x700;
+    reply.period_2ms = 0x700;
     assert_eq!(tse.update(&reply, 260), 0);
-    reply.half_ms_period = 500;
+    reply.period_2ms = 500;
     assert_eq!(tse.update(&reply, 260), 990);
 }
 

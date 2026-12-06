@@ -54,7 +54,12 @@ impl UartSettings {
         }
         let limit = u16::from_le_bytes(request[6..8].try_into().unwrap());
         let wheel = u16::from_le_bytes(request[8..10].try_into().unwrap());
-        if !(1000..=6000).contains(&limit) || limit % 100 != 0 || !(50..=350).contains(&wheel) {
+        let valid = if self.protocol == MotorProtocol::TongshengUart {
+            crate::motor::tongsheng::codec::valid_settings(limit, wheel)
+        } else {
+            (1000..=6000).contains(&limit) && limit % 100 == 0 && (50..=350).contains(&wheel)
+        };
+        if !valid {
             return Err(Status::Invalid);
         }
         Ok(UartValues {
@@ -95,11 +100,17 @@ impl UartSettings {
         bytes[4..8].copy_from_slice(&revision.to_le_bytes());
         bytes[8] = 1 | ((persisted as u8) << 1);
         bytes[9] = motor.status().levels;
-        bytes[10..12].copy_from_slice(&(settings.uart_speed_limit as u16 * 100).to_le_bytes());
-        bytes[12..14].copy_from_slice(&settings.uart_wheel_x10.to_le_bytes());
-        bytes[14..16].copy_from_slice(
-            &crate::motor::uart_wheel_circumference(settings.uart_wheel_x10).to_le_bytes(),
-        );
+        let (limit, wheel) = if self.protocol == MotorProtocol::TongshengUart {
+            crate::motor::tongsheng::codec::normalize_settings(
+                settings.uart_speed_limit,
+                settings.uart_wheel_x10,
+            )
+        } else {
+            (settings.uart_speed_limit, settings.uart_wheel_x10)
+        };
+        bytes[10..12].copy_from_slice(&(limit as u16 * 100).to_le_bytes());
+        bytes[12..14].copy_from_slice(&wheel.to_le_bytes());
+        bytes[14..16].copy_from_slice(&crate::motor::uart_wheel_circumference(wheel).to_le_bytes());
         bytes
     }
 }
@@ -114,6 +125,33 @@ fn accepted(result: RequestResult) -> Result<(), Status> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tongsheng_ble_bounds_do_not_change_bafang_uart_bounds() {
+        for (limit, wheel, tong_ok, bafang_ok) in [
+            (1000u16, 50u16, false, true),
+            (6000, 350, false, true),
+            (9900, 340, true, false),
+            (1100, 60, true, true),
+            (2500, 265, false, true),
+        ] {
+            for (protocol, expected) in [
+                (MotorProtocol::TongshengUart, tong_ok),
+                (MotorProtocol::BafangUart, bafang_ok),
+            ] {
+                let mut request = [0; 10];
+                request[0] = protocol as u8;
+                request[6..8].copy_from_slice(&limit.to_le_bytes());
+                request[8..10].copy_from_slice(&wheel.to_le_bytes());
+                assert_eq!(
+                    UartSettings::new(protocol)
+                        .unwrap()
+                        .values(&request, 0)
+                        .is_ok(),
+                    expected
+                );
+            }
+        }
+    }
     #[test]
     fn original_uart_backends_have_local_bounds_and_cannot_accept_can_or_bbs_payloads() {
         let adapter = UartSettings::new(MotorProtocol::TongshengUart).unwrap();

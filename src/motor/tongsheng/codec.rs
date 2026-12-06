@@ -1,6 +1,28 @@
 //! Original EKD01 UART TSE N22 byte format; no OSF extensions.
 pub const TX_HEADER: u8 = 0x59;
 pub const RX_HEADER: u8 = 0x43;
+pub const EXTENSION_HEADER: u8 = 0x46;
+pub const WHEEL_MIN_X10: u16 = 60;
+pub const WHEEL_MAX_X10: u16 = 340;
+// RX stages a changed limit only above 10. Values 6..10 require a wheel
+// change as well, so they cannot be reliably selected as independent settings.
+pub const LIMIT_MIN_KMH: u8 = 11;
+pub const LIMIT_MAX_KMH: u8 = 99;
+pub const STATUS_BMS_FRESH: u8 = 1 << 1;
+
+pub fn valid_settings(limit_x100: u16, wheel_x10: u16) -> bool {
+    (LIMIT_MIN_KMH as u16 * 100..=LIMIT_MAX_KMH as u16 * 100).contains(&limit_x100)
+        && limit_x100 % 100 == 0
+        && (WHEEL_MIN_X10..=WHEEL_MAX_X10).contains(&wheel_x10)
+        && wheel_x10 % 10 == 0
+}
+
+pub fn normalize_settings(limit: u8, wheel: u16) -> (u8, u16) {
+    (
+        limit.clamp(LIMIT_MIN_KMH, LIMIT_MAX_KMH),
+        (wheel / 10 * 10).clamp(WHEEL_MIN_X10, WHEEL_MAX_X10),
+    )
+}
 pub const ASSIST_MASKS: [u8; 6] = [0x10, 0x80, 0x40, 0x02, 0x04, 0x08];
 pub const ERROR_CODES: [u8; 12] = [0, 1, 2, 0x14, 4, 0x18, 6, 7, 8, 9, 0x10, 0x30];
 
@@ -10,7 +32,7 @@ pub struct SpeedDecoder {
 }
 impl SpeedDecoder {
     pub fn update(&mut self, reply: &Reply, wheel: u16) -> u16 {
-        let period_ms = reply.half_ms_period as u32 * 2;
+        let period_ms = reply.period_ms();
         // Original 10160E20 stops immediately without feeding invalid periods
         // into the five-sample mean at 1016B5C8.
         if period_ms == 0 || period_ms >= 0x0e00 {
@@ -41,11 +63,12 @@ impl Command {
             assist | self.lights as u8,
             0,
             (self.wheel_x10 / 10) as u8,
+            0,
             self.speed_limit,
             0,
-            0,
         ];
-        // 10161238 writes limit at offset FOUR. Do not use OSF's offset five.
+        // Raw 0x7160 at original 1016126C is STRB R0,[R4,#5]. Keep byte 4
+        // zero: AA there requests a special demand override in the stock motor.
         packet[6] = packet[..6]
             .iter()
             .fold(0u8, |sum, byte| sum.wrapping_add(*byte));
@@ -56,9 +79,11 @@ impl Command {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reply {
     pub battery_code: u8,
-    pub power_raw: u8,
+    pub current_raw: u8,
+    pub status: u8,
+    pub torque_adc_div8: u8,
     pub error: Option<u8>,
-    pub half_ms_period: u16,
+    pub period_2ms: u16,
 }
 impl Reply {
     pub fn decode(packet: &[u8; 9]) -> Option<Self> {
@@ -70,14 +95,19 @@ impl Reply {
         }
         Some(Self {
             battery_code: packet[1].min(12),
-            power_raw: packet[4],
+            current_raw: packet[4],
+            status: packet[2],
+            torque_adc_div8: packet[3],
             error: ERROR_CODES.get(packet[5] as usize).copied(),
-            half_ms_period: u16::from_le_bytes([packet[6], packet[7]]),
+            period_2ms: u16::from_le_bytes([packet[6], packet[7]]),
         })
+    }
+    pub fn period_ms(&self) -> u32 {
+        self.period_2ms as u32 * 2
     }
     pub fn speed_x100(&self, wheel_x10: u16) -> u16 {
         // 10160E20 doubles the period and rejects zero / >= 0E00 ms.
-        let period_ms = self.half_ms_period as u32 * 2;
+        let period_ms = self.period_ms();
         if period_ms == 0 || period_ms >= 0x0e00 {
             return 0;
         }
@@ -87,9 +117,50 @@ impl Reply {
     }
 }
 
+/// Stock 46 extension. Raw words deliberately do not claim unverified BMS
+/// units (capacity, voltage, cycles or current). BMS fields may be retained by
+/// the motor after its battery link becomes stale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Extension {
+    pub charge_raw: u8,
+    pub absolute_raw: u8,
+    pub capacity_raw: u16,
+    pub temperature_raw: u16,
+    pub cycles_raw: u16,
+    pub current_raw: u16,
+    pub voltage_raw: u16,
+    pub torque_difference_div16: u8,
+}
+impl Extension {
+    fn decode(b: &[u8]) -> Self {
+        Self {
+            charge_raw: b[1],
+            absolute_raw: b[2],
+            capacity_raw: u16::from_le_bytes([b[3], b[4]]),
+            temperature_raw: u16::from_le_bytes([b[5], b[6]]),
+            cycles_raw: u16::from_le_bytes([b[7], b[8]]),
+            current_raw: u16::from_le_bytes([b[9], b[10]]),
+            voltage_raw: u16::from_le_bytes([b[11], b[12]]),
+            torque_difference_div16: b[13],
+        }
+    }
+    pub fn battery_temperature_tenths_c(&self) -> Option<i16> {
+        // Stock producer: 10 * unsigned BMS temperature byte + 2731.
+        // Initial zero is unavailable, rather than a real subzero measurement.
+        let value = self.temperature_raw.checked_sub(2731)?;
+        (value <= 2550 && value % 10 == 0).then_some(value as i16)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Packet {
+    Basic(Reply),
+    Extension(Extension),
+}
+
 #[derive(Default)]
 pub struct ReplyParser {
-    bytes: [u8; 9],
+    bytes: [u8; 15],
     length: usize,
     pub malformed: u32,
 }
@@ -97,31 +168,43 @@ impl ReplyParser {
     pub fn reset(&mut self) {
         self.length = 0;
     }
-    pub fn push(&mut self, byte: u8) -> Option<Reply> {
-        if self.length == 0 && byte != RX_HEADER {
-            return None;
-        }
+    pub fn push(&mut self, byte: u8) -> Option<Packet> {
         self.bytes[self.length] = byte;
         self.length += 1;
-        if self.length != self.bytes.len() {
-            return None;
-        }
-        let reply = Reply::decode(&self.bytes);
-        if reply.is_some() {
-            self.length = 0;
-        } else {
-            self.malformed = self.malformed.wrapping_add(1);
-            // Preserve a possible start from a fragmented/corrupt stream.
-            let next = self.bytes[1..]
+        while self.length != 0 {
+            let needed = match self.bytes[0] {
+                RX_HEADER => 9,
+                EXTENSION_HEADER => 15,
+                _ => {
+                    self.discard(1);
+                    continue;
+                }
+            };
+            if self.length < needed {
+                return None;
+            }
+            let checksum = self.bytes[..needed - 1]
                 .iter()
-                .position(|b| *b == RX_HEADER)
-                .map(|i| i + 1);
-            self.length = next.map_or(0, |offset| {
-                self.bytes.copy_within(offset.., 0);
-                9 - offset
-            });
+                .copied()
+                .fold(0u8, u8::wrapping_add);
+            if checksum != self.bytes[needed - 1] {
+                self.malformed = self.malformed.wrapping_add(1);
+                self.discard(1);
+                continue;
+            }
+            let packet = if needed == 9 {
+                Packet::Basic(Reply::decode(self.bytes[..9].try_into().unwrap()).unwrap())
+            } else {
+                Packet::Extension(Extension::decode(&self.bytes[..15]))
+            };
+            self.discard(needed);
+            return Some(packet);
         }
-        reply
+        None
+    }
+    fn discard(&mut self, count: usize) {
+        self.bytes.copy_within(count..self.length, 0);
+        self.length -= count;
     }
 }
 

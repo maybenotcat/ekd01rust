@@ -1,4 +1,5 @@
 //! Owns the native 9600-baud motor link; never emits CAN bridge services.
+mod battery;
 pub mod codec;
 use super::uart_support::{Cadence, LinkState, circumference};
 use super::{
@@ -12,7 +13,7 @@ use crate::{
     soc::{DebugUart, battery_voltage::BatteryVoltage, bridge_uart::BridgeUart},
 };
 use codec::{
-    BatteryFilter, Command, PowerFilter, Reply, ReplyParser, SpeedDecoder, TravelIntegrator,
+    BatteryFilter, Command, Packet, PowerFilter, Reply, ReplyParser, SpeedDecoder, TravelIntegrator,
 };
 
 pub struct TongshengClient {
@@ -21,6 +22,8 @@ pub struct TongshengClient {
     command: Command,
     parser: ReplyParser,
     battery: BatteryFilter,
+    battery_state: battery::BatteryState,
+    first_extension: bool,
     voltage: BatteryVoltage,
     power: PowerFilter,
     travel: TravelIntegrator,
@@ -41,9 +44,11 @@ impl TongshengClient {
             basic_state: BasicStatus::Loaded,
             ..BikeStatus::default()
         };
-        status.telemetry.limit = settings.uart_speed_limit as u16 * 100;
-        status.telemetry.wheel = settings.uart_wheel_x10;
-        status.telemetry.circumference = circumference(settings.uart_wheel_x10);
+        let (limit, wheel) =
+            codec::normalize_settings(settings.uart_speed_limit, settings.uart_wheel_x10);
+        status.telemetry.limit = limit as u16 * 100;
+        status.telemetry.wheel = wheel;
+        status.telemetry.circumference = circumference(wheel);
         status.telemetry.valid = 4; // Local settings, never claimed as controller readback.
         Self {
             uart: BridgeUart::initialize_tongsheng(),
@@ -52,11 +57,13 @@ impl TongshengClient {
                 assist: 0,
                 lights: false,
                 walk: false,
-                wheel_x10: settings.uart_wheel_x10,
-                speed_limit: settings.uart_speed_limit,
+                wheel_x10: wheel,
+                speed_limit: limit,
             },
             parser: ReplyParser::default(),
             battery: BatteryFilter::default(),
+            battery_state: battery::BatteryState::default(),
+            first_extension: true,
             voltage: BatteryVoltage::initialize(now),
             power: PowerFilter::default(),
             travel: TravelIntegrator::default(),
@@ -72,7 +79,9 @@ impl TongshengClient {
     fn receive(&mut self, reply: Reply, now: u32) {
         if !self.first_reply {
             DebugUart::log("[TSE] FIRST_REPLY; no version query or MCU update\n");
-            DebugUart::hex("[TSE] POWER_RAW", reply.power_raw as u32);
+            DebugUart::hex("[TSE] CURRENT_RAW", reply.current_raw as u32);
+            DebugUart::hex("[TSE] STATUS_RAW", reply.status as u32);
+            DebugUart::hex("[TSE] TORQUE_ADC_DIV8", reply.torque_adc_div8 as u32);
             self.first_reply = true;
         }
         self.status.rx = self.status.rx.wrapping_add(1);
@@ -90,14 +99,15 @@ impl TongshengClient {
         t.trip_m = t.trip_m.saturating_add(metres);
         t.travel_m = t.travel_m.saturating_add(metres);
         t.battery = self.battery.update(reply.battery_code);
+        self.battery_state.basic(&reply, t.battery, now);
         t.ride_tick = now;
         t.electric_tick = now;
         t.valid |= 1 | 8;
         if let Some(decivolts) = self.voltage.voltage(now) {
             t.voltage = decivolts.saturating_mul(10);
             // Equivalent current implied by the original power formula: 0.2 A/unit.
-            t.current = reply.power_raw as i16 * 20;
-            t.filtered_power = Some(self.power.update(reply.power_raw, decivolts));
+            t.current = reply.current_raw as i16 * 20;
+            t.filtered_power = Some(self.power.update(reply.current_raw, decivolts));
             t.valid |= 2;
         } else {
             t.valid &= !2;
@@ -158,7 +168,7 @@ impl MotorBackend for TongshengClient {
         RequestResult::Accepted
     }
     fn apply_basic(&mut self, values: [u16; 3], _now: u32) -> RequestResult {
-        if !(1000..=6000).contains(&values[0]) || !(50..=350).contains(&values[1]) {
+        if !codec::valid_settings(values[0], values[1]) {
             return RequestResult::Invalid;
         }
         self.command.speed_limit = (values[0] / 100) as u8;
@@ -205,10 +215,29 @@ impl MotorBackend for TongshengClient {
                 break;
             };
             self.last_byte = now;
-            if let Some(reply) = self.parser.push(byte) {
-                self.receive(reply, now);
+            if let Some(packet) = self.parser.push(byte) {
+                match packet {
+                    Packet::Basic(reply) => self.receive(reply, now),
+                    Packet::Extension(extension) => {
+                        if self.first_extension {
+                            self.first_extension = false;
+                            DebugUart::log("[TSE] STOCK_46_EXTENSION; raw units retained\n");
+                            DebugUart::hex("[TSE] BMS_CHARGE_RAW", extension.charge_raw as u32);
+                            DebugUart::hex("[TSE] BMS_CAPACITY_RAW", extension.capacity_raw as u32);
+                            DebugUart::hex("[TSE] BMS_VOLTAGE_RAW", extension.voltage_raw as u32);
+                            DebugUart::hex("[TSE] EXT_CURRENT_RAW", extension.current_raw as u32);
+                            DebugUart::hex(
+                                "[TSE] TORQUE_DIFFERENCE_DIV16",
+                                extension.torque_difference_div16 as u32,
+                            );
+                        }
+                        self.battery_state.extension(extension, now);
+                    }
+                }
             }
         }
+        self.battery_state
+            .publish(&mut self.status.battery_info, now);
         self.status.malformed = self.parser.malformed;
         self.status.uart_errors = self.uart.errors();
         if !self.status.stop_requested {

@@ -171,6 +171,15 @@ pub struct UiModel {
 impl UiModel {
     pub fn new(mut preferences: Preferences) -> Self {
         preferences.settings.motor_protocol = preferences.settings.motor_protocol.for_hardware();
+        if preferences.settings.motor_protocol == crate::motor::mode::MotorProtocol::TongshengUart {
+            (
+                preferences.settings.uart_speed_limit,
+                preferences.settings.uart_wheel_x10,
+            ) = crate::motor::tongsheng::codec::normalize_settings(
+                preferences.settings.uart_speed_limit,
+                preferences.settings.uart_wheel_x10,
+            );
+        }
         Self {
             update: super::update::UpdateMenu::default(),
             clients: super::clients::ClientMenu::default(),
@@ -315,6 +324,7 @@ impl UiModel {
     fn edit(&mut self, item: Item, direction: i32) -> Actions {
         use Item::*;
         let uart = self.uart_mode();
+        let tongsheng = self.motor_protocol == crate::motor::mode::MotorProtocol::TongshengUart;
         let settings = &mut self.preferences.settings;
         let mut actions = Actions::REDRAW;
         match item {
@@ -371,12 +381,16 @@ impl UiModel {
                 self.basic.limit_x10 = Self::adjust(
                     self.basic.limit_x10 as u32,
                     direction,
-                    if uart {
+                    if tongsheng {
+                        crate::motor::tongsheng::codec::LIMIT_MIN_KMH as u32 * 10
+                    } else if uart {
                         100
                     } else {
                         (LIMIT_MIN_X100 / 10) as u32
                     },
-                    if uart {
+                    if tongsheng {
+                        crate::motor::tongsheng::codec::LIMIT_MAX_KMH as u32 * 10
+                    } else if uart {
                         600
                     } else {
                         (LIMIT_MAX_X100 / 10) as u32
@@ -391,8 +405,20 @@ impl UiModel {
                 self.basic.wheel = Self::adjust(
                     self.basic.wheel as u32,
                     direction,
-                    if uart { 50 } else { WHEEL_MIN_X10 as u32 },
-                    if uart { 350 } else { WHEEL_MAX_X10 as u32 },
+                    if tongsheng {
+                        crate::motor::tongsheng::codec::WHEEL_MIN_X10 as u32
+                    } else if uart {
+                        50
+                    } else {
+                        WHEEL_MIN_X10 as u32
+                    },
+                    if tongsheng {
+                        crate::motor::tongsheng::codec::WHEEL_MAX_X10 as u32
+                    } else if uart {
+                        350
+                    } else {
+                        WHEEL_MAX_X10 as u32
+                    },
                     if uart { 10 } else { 5 },
                 ) as u16;
                 self.basic.circumference = wheel_circumference(self.basic.wheel).unwrap_or(0);
