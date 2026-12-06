@@ -17,7 +17,7 @@ SECTIONS {
     __data_load = LOADADDR(.data);
     __flash_image_end = LOADADDR(.data) + SIZEOF(.data);
     .bss (NOLOAD) : { . = ALIGN(8); __bss_start = .; *(.bss .bss.* COMMON); . = ALIGN(8); __bss_end = .; } > PSRAM
-    .heap (NOLOAD) : { . = ALIGN(8); __heap_start = .; . += 0x200000; __heap_end = .; } > PSRAM
+    .heap (NOLOAD) : { . = ALIGN(8); __heap_start = .; . += 0x400000; __heap_end = .; } > PSRAM
     __irq_stack_top = 0x70009800;
     __stack_top = 0x006f0000;
     ASSERT(SIZEOF(.vectors) == 64, "ARM vectors must contain eight absolute targets")

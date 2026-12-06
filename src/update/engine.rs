@@ -138,6 +138,119 @@ mod tests {
     fn updater() -> Updater<Memory> {
         Updater::new(Memory::default(), Hardware::Uart, BUILD)
     }
+    fn gzip(bytes: &[u8], manifest: Manifest) -> (Vec<u8>, update::CompressedManifest) {
+        use std::io::Write;
+        let mut writer = flate2::GzBuilder::new()
+            .mtime(0)
+            .write(Vec::new(), flate2::Compression::default());
+        writer.write_all(bytes).unwrap();
+        let compressed = writer.finish().unwrap();
+        let transfer = update::CompressedManifest {
+            image: manifest,
+            compressed_bytes: compressed.len() as u32,
+            compressed_sha256: Sha256::digest(&compressed).into(),
+        };
+        assert_eq!(
+            update::CompressedManifest::decode(&transfer.encode().unwrap()),
+            Ok(transfer)
+        );
+        (compressed, transfer)
+    }
+    #[test]
+    fn gzip_upload_stays_in_ram_until_complete_and_expands_to_verified_spare_image() {
+        for size in [4096, 65540, 1024 * 1024] {
+            let (image, manifest) = image(size);
+            let (compressed, transfer) = gzip(&image, manifest);
+            let mut receiver = crate::update::ram::RamTransfer::new(transfer, OWNER, 7).unwrap();
+            let mut updater = updater();
+            updater.begin(OWNER, manifest).unwrap();
+            let mut offset = 0;
+            while offset < compressed.len() {
+                let end = (offset + 236).min(compressed.len());
+                assert_eq!(
+                    receiver.push(8, offset as u32, &compressed[offset..end]),
+                    Err(Status::Conflict)
+                );
+                if end < compressed.len() {
+                    assert_eq!(
+                        receiver.push(7, end as u32, &compressed[offset..end]),
+                        Err(Status::Conflict)
+                    );
+                }
+                receiver
+                    .push(7, offset as u32, &compressed[offset..end])
+                    .unwrap();
+                receiver
+                    .push(7, offset as u32, &compressed[offset..end])
+                    .unwrap();
+                offset = end;
+                assert_eq!(updater.io.writes, 0);
+                assert_eq!(updater.io.erases, 0);
+            }
+            receiver.finish().unwrap();
+            while receiver.expanding() {
+                receiver.poll(&mut updater).unwrap();
+            }
+            for _ in 0..2000 {
+                updater.poll();
+                if updater.phase() == Phase::Ready {
+                    break;
+                }
+            }
+            assert_eq!(updater.phase(), Phase::Ready);
+            assert_eq!(&updater.io.bytes[..size], image);
+            assert!(updater.io.bytes[size..].iter().all(|b| *b == 0xff));
+            assert!(!updater.io.activated);
+        }
+    }
+    #[test]
+    fn gzip_rejects_hash_crc_trailing_data_and_incorrect_expanded_size_without_activation() {
+        let (image, manifest) = image(8192);
+        for corruption in 0..6 {
+            let (mut compressed, mut transfer) = gzip(&image, manifest);
+            let end = compressed.len();
+            match corruption {
+                0 => compressed[12] ^= 1, // Hash mismatch, before any flash write.
+                1 => {
+                    compressed[end - 8] ^= 1;
+                } // gzip CRC mismatch.
+                2 => {
+                    compressed.insert(end - 8, 0);
+                } // Trailing deflate bytes.
+                3 => transfer.image.image_bytes += 4,
+                4 => {
+                    compressed.truncate(end - 9);
+                }
+                _ => {
+                    transfer.image.image_bytes = 4096;
+                    compressed[end - 4..].copy_from_slice(&4096u32.to_le_bytes());
+                }
+            }
+            if corruption != 0 {
+                transfer.compressed_bytes = compressed.len() as u32;
+                transfer.compressed_sha256 = Sha256::digest(&compressed).into();
+            }
+            let mut receiver = crate::update::ram::RamTransfer::new(transfer, OWNER, 1).unwrap();
+            let mut updater = updater();
+            updater.begin(OWNER, transfer.image).unwrap();
+            for (index, chunk) in compressed.chunks(236).enumerate() {
+                receiver.push(1, (index * 236) as u32, chunk).unwrap();
+            }
+            let mut failed = receiver.finish().is_err();
+            if failed {
+                assert_eq!(updater.io.writes, 0);
+            }
+            for _ in 0..100 {
+                if failed || !receiver.expanding() {
+                    break;
+                }
+                failed = receiver.poll(&mut updater).is_err();
+            }
+            assert!(failed, "gzip corruption {corruption} accepted");
+            assert!(!updater.io.activated);
+            assert_ne!(updater.phase(), Phase::Ready);
+        }
+    }
     fn send(
         engine: &mut Updater<Memory>,
         bytes: &[u8],
@@ -518,6 +631,11 @@ impl<S: Storage> Updater<S> {
     }
     pub fn error(&self) -> Status {
         self.error
+    }
+    pub fn fail(&mut self, error: Status) {
+        self.phase = Phase::Failed;
+        self.error = error;
+        self.hasher = None;
     }
     pub fn progress(&self) -> (u32, u32, u32) {
         if self.phase == Phase::Idle {

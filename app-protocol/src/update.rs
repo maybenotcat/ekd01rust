@@ -3,6 +3,12 @@
 use crate::UpdateTarget;
 
 pub const HEADER_BYTES: usize = 64;
+pub const GZIP_HEADER_BYTES: usize = 96;
+pub const MAX_COMPRESSED_BYTES: u32 = SLOT_BYTES + 65536;
+pub const STREAM_HEADER_BYTES: usize = 8;
+pub const STREAM_PACKET_BYTES: usize = 244;
+pub const STREAM_DATA_BYTES: usize = STREAM_PACKET_BYTES - STREAM_HEADER_BYTES;
+pub const STREAM_WINDOW_PACKETS: usize = 8;
 pub const SLOT_BYTES: u32 = 0x20_0000;
 pub const SECTOR_BYTES: u32 = 4096;
 pub const CHECKPOINT_BYTES: u32 = 64 * 1024;
@@ -33,6 +39,52 @@ pub struct Manifest {
     pub image_bytes: u32,
     pub build_id: [u8; 8],
     pub sha256: [u8; 32],
+}
+
+/// Version two wraps the unchanged raw-image identity with gzip transfer metadata.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompressedManifest {
+    pub image: Manifest,
+    pub compressed_bytes: u32,
+    pub compressed_sha256: [u8; 32],
+}
+impl CompressedManifest {
+    pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.len() != GZIP_HEADER_BYTES
+            || bytes[4] != 2
+            || bytes[56] != 1
+            || bytes[57..64].iter().any(|b| *b != 0)
+        {
+            return Err(Error::Header);
+        }
+        let mut original: [u8; HEADER_BYTES] = bytes[..HEADER_BYTES].try_into().unwrap();
+        original[4] = 1;
+        original[52..].fill(0);
+        let result = Self {
+            image: Manifest::decode(&original)?,
+            compressed_bytes: u32::from_le_bytes(bytes[52..56].try_into().unwrap()),
+            compressed_sha256: bytes[64..96].try_into().unwrap(),
+        };
+        result.validate()?;
+        Ok(result)
+    }
+    pub fn validate(self) -> Result<(), Error> {
+        self.image.validate()?;
+        if !(18..=MAX_COMPRESSED_BYTES).contains(&self.compressed_bytes) {
+            return Err(Error::Size);
+        }
+        Ok(())
+    }
+    pub fn encode(self) -> Result<[u8; GZIP_HEADER_BYTES], Error> {
+        self.validate()?;
+        let mut bytes = [0; GZIP_HEADER_BYTES];
+        bytes[..HEADER_BYTES].copy_from_slice(&self.image.encode()?);
+        bytes[4] = 2;
+        bytes[52..56].copy_from_slice(&self.compressed_bytes.to_le_bytes());
+        bytes[56] = 1; // One gzip member, no optional header fields.
+        bytes[64..96].copy_from_slice(&self.compressed_sha256);
+        Ok(bytes)
+    }
 }
 
 impl Manifest {

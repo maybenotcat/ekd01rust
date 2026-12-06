@@ -286,6 +286,23 @@ impl Application {
         self.model.motor_busy = self.pending_motor_read.is_some() || self.motor.busy();
     }
     fn service_remote(&mut self, now: u32) {
+        // GATT writes and the following status request share one ordered ATT
+        // channel. Drain their bounded data queue before acknowledging progress.
+        for _ in 0..16 {
+            let Some(packet) = crate::bluetooth::rpc::next_stream() else {
+                break;
+            };
+            if crate::bluetooth::rpc::current(packet.session) {
+                if let Some((kind, address)) = crate::bluetooth::rpc::peer() {
+                    self.update.receive_stream(
+                        crate::update::engine::Peer { kind, address },
+                        packet.token,
+                        packet.offset,
+                        &packet.bytes[..packet.length],
+                    );
+                }
+            }
+        }
         self.service_remote_timers(now);
         for _ in 0..2 {
             let Some(request) = crate::bluetooth::rpc::next_request() else {

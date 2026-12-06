@@ -7,7 +7,7 @@ use crate::{soc::DebugUart, storage::FlashBus};
 use embassy_futures::select::{Either, select};
 use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use trouble_host::{
-    att::{AttClient, AttReq},
+    att::{AttClient, AttCmd, AttReq},
     prelude::*,
 };
 
@@ -18,10 +18,12 @@ struct Server {
 }
 #[gatt_service(uuid = "7b8d0010-6f53-4ea1-9b66-734b1dd1e001")]
 struct AppService {
-    #[characteristic(uuid="7b8d0011-6f53-4ea1-9b66-734b1dd1e001",write,permissions(authenticated),value=[0;244])]
+    #[characteristic(uuid="7b8d0011-6f53-4ea1-9b66-734b1dd1e001",write,write_without_response,permissions(authenticated),value=[0;244])]
     request: [u8; 244],
     #[characteristic(uuid="7b8d0012-6f53-4ea1-9b66-734b1dd1e001",notify,permissions(authenticated),value=[0;244])]
     response: [u8; 244],
+    #[characteristic(uuid="7b8d0013-6f53-4ea1-9b66-734b1dd1e001",write_without_response,permissions(authenticated),value=[0;244])]
+    stream: [u8; 244],
 }
 #[gatt_service(uuid = "7b8d0001-6f53-4ea1-9b66-734b1dd1e001")]
 struct BikeTelemetry {
@@ -293,7 +295,24 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                         continue;
                                     }
                                     if let GattEvent::Write(write) = &event {
-                                        if write.handle() == server.application.request.handle {
+                                        // Bonded clients can retain the original GATT database.
+                                        // Write Commands on the existing request handle carry the
+                                        // same stream packets; RPC uses Write Requests exclusively.
+                                        let stream_write = write.handle() == server.application.stream.handle
+                                            || (write.handle() == server.application.request.handle
+                                                && matches!(event.payload().incoming(), AttClient::Command(AttCmd::Write { .. })));
+                                        if stream_write {
+                                            // The sender has at most eight packets in flight. A
+                                            // status RPC acknowledges only the contiguous RAM prefix.
+                                            let _ = write.with_data(|offset, data| {
+                                                if offset == 0 {
+                                                    super::rpc::submit_stream(session, data)
+                                                } else {
+                                                    Err(())
+                                                }
+                                            });
+                                        }
+                                        if !stream_write && write.handle() == server.application.request.handle {
                                             let accepted = write.with_data(|offset, data| {
                                                 if offset != 0 || data.len() > 244 {
                                                     return false;
@@ -343,6 +362,7 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                 .borrow_mut()
                                 .contains(&connection.raw().peer_identity());
                             if authorized.get()
+                                && !super::rpc::bulk()
                                 && committed
                                 && server.telemetry.value.should_notify(&connection)
                             {

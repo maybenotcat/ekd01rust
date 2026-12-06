@@ -7,7 +7,10 @@ mod executor_dispatch;
 pub mod remote;
 pub mod update {
     pub use crate::update_engine as engine;
+    pub use crate::update_ram as ram;
 }
+#[path = "../../src/update/ram.rs"]
+pub mod update_ram;
 #[cfg(test)]
 mod remote_commands;
 #[cfg(test)]

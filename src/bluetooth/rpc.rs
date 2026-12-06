@@ -13,6 +13,39 @@ static REPLAY: Mutex<RefCell<ekd01_app_protocol::replay::ReplayWindow>> =
     Mutex::new(RefCell::new(ekd01_app_protocol::replay::ReplayWindow::new()));
 static REQUESTS: Channel<CriticalSectionRawMutex, Request, 4> = Channel::new();
 static RESPONSES: Channel<CriticalSectionRawMutex, Response, 4> = Channel::new();
+static STREAM: Channel<CriticalSectionRawMutex, StreamPacket, 16> = Channel::new();
+static BULK: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
+
+pub struct StreamPacket {
+    pub session: u32,
+    pub token: u32,
+    pub offset: u32,
+    pub length: usize,
+    pub bytes: [u8; ekd01_app_protocol::update::STREAM_DATA_BYTES],
+}
+pub fn submit_stream(session: u32, bytes: &[u8]) -> Result<(), ()> {
+    if !current(session) || !accepting() || !(9..=244).contains(&bytes.len()) {
+        return Err(());
+    }
+    let mut packet = StreamPacket {
+        session,
+        token: u32::from_le_bytes(bytes[..4].try_into().unwrap()),
+        offset: u32::from_le_bytes(bytes[4..8].try_into().unwrap()),
+        length: bytes.len() - 8,
+        bytes: [0; 236],
+    };
+    packet.bytes[..packet.length].copy_from_slice(&bytes[8..]);
+    STREAM.try_send(packet).map_err(|_| ())
+}
+pub fn next_stream() -> Option<StreamPacket> {
+    STREAM.try_receive().ok()
+}
+pub fn set_bulk(active: bool) {
+    critical_section::with(|cs| BULK.borrow(cs).set(active));
+}
+pub fn bulk() -> bool {
+    critical_section::with(|cs| BULK.borrow(cs).get())
+}
 
 pub struct Request {
     pub session: u32,
@@ -60,6 +93,7 @@ fn accepting() -> bool {
 }
 
 pub fn begin_session() -> u32 {
+    while STREAM.try_receive().is_ok() {}
     while REQUESTS.try_receive().is_ok() {}
     while RESPONSES.try_receive().is_ok() {}
     critical_section::with(|cs| {
@@ -219,6 +253,25 @@ mod tests {
         assert!(next_request().is_none());
         reply(&last, Status::Ok, &[]);
         assert!(RESPONSES.try_receive().is_ok());
+        end_session(next);
+        let session = begin_session();
+        let packet = [1u8; 9];
+        assert!(submit_stream(session, &[0; 8]).is_err());
+        for _ in 0..16 {
+            submit_stream(session, &packet).unwrap();
+        }
+        assert!(
+            submit_stream(session, &packet).is_err(),
+            "stream queue is bounded"
+        );
+        assert_eq!(next_stream().unwrap().session, session);
+        let next = begin_session();
+        assert!(
+            next_stream().is_none(),
+            "reconnect discards the old stream queue"
+        );
+        assert!(submit_stream(session, &packet).is_err());
+        submit_stream(next, &packet).unwrap();
         end_session(next);
     }
 }

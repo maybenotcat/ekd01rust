@@ -79,6 +79,29 @@ fn ota_package(image: &[u8]) -> Result<Vec<u8>> {
     package.extend_from_slice(image);
     Ok(package)
 }
+fn gzip_package(legacy: &[u8]) -> Result<Vec<u8>> {
+    use ekd01_app_protocol::update::{CompressedManifest, HEADER_BYTES, Manifest};
+    use std::io::Write;
+    let image = Manifest::decode(&legacy[..HEADER_BYTES]).map_err(|e| format!("OTA: {e:?}"))?;
+    let mut encoder = flate2::GzBuilder::new()
+        .mtime(0)
+        .operating_system(255)
+        .write(Vec::new(), flate2::Compression::best());
+    encoder
+        .write_all(&legacy[HEADER_BYTES..])
+        .map_err(|e| e.to_string())?;
+    let gzip = encoder.finish().map_err(|e| e.to_string())?;
+    let mut package = CompressedManifest {
+        image,
+        compressed_bytes: gzip.len() as u32,
+        compressed_sha256: Sha256::digest(&gzip).into(),
+    }
+    .encode()
+    .map_err(|e| format!("gzip OTA: {e:?}"))?
+    .to_vec();
+    package.extend_from_slice(&gzip);
+    Ok(package)
+}
 fn json_file(path: &Path) -> Result<Value> {
     let data = read(path)?;
     let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data);
@@ -238,6 +261,7 @@ pub fn pack(
     // Validate all inputs before creating or overwriting any output files.
     let main = image(read(&originals.join("main-gfh.bin"))?, elf::payload(elf)?)?;
     let ota = ota_package(&main)?;
+    let compressed_ota = gzip_package(&ota)?;
     let configuration = scatter(&read(&originals.join(SCATTER))?)?;
     let loader = boot_image(
         &read(&originals.join(LOADERS[0]))?,
@@ -279,7 +303,8 @@ pub fn pack(
     }
     for (name, data) in [
         (IMAGE, main.as_slice()),
-        ("EKD01RUST.ota", ota.as_slice()),
+        ("EKD01RUST.ota", compressed_ota.as_slice()),
+        ("EKD01RUST-legacy.ota", ota.as_slice()),
         (SCATTER, configuration.as_slice()),
         ("image.json", info.as_slice()),
         (BOOT_IMAGE, loader.as_slice()),
