@@ -22,3 +22,4 @@ pub mod rpc;
 pub mod motor;
 #[path = "../../src/bluetooth/radio_version.rs"]
 pub mod radio_version;
+pub use crate::remote_reports as remote;

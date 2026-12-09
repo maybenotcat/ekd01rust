@@ -3,6 +3,13 @@ import { MenuText } from "menu-labels.slint";
 
 // All user-facing formatting and localization lives in Slint, not the presenter.
 export global UiText {
+    public pure function remote-state(state: int, configured: bool, searching: bool) -> string {
+        if (state == 3) { return @tr("Connected"); }
+        if (searching) { return @tr("Searching"); }
+        if (state == 1 || state == 2) { return @tr("Connecting"); }
+        if (state == 4) { return @tr("Unavailable"); }
+        return configured ? @tr("Not connected") : @tr("Not configured");
+    }
     in property <bool> uart-hardware: false;
     public pure function two(value: int) -> string {
         return value < 10 ? "0\{value}" : "\{value}";
@@ -82,6 +89,9 @@ export global UiText {
     pure function option-value(data: DisplayValue, imperial: bool) -> string {
         if (data.kind == ValueKind.battery-source) { return data.whole == 1 ? "48 V NMC" : data.whole == 2 ? "52 V NMC" : data.whole == 3 ? "15S NMC" : data.whole == 4 ? "16S NMC" : root.uart-hardware ? @tr("MOTOR") : "CAN"; }
         if (data.kind == ValueKind.rotation) { return data.flag ? "180°" : "0°"; }
+        if (data.kind == ValueKind.remote-state) {
+            return root.remote-state(data.whole, data.flag, data.fraction != 0);
+        }
         if (data.kind == ValueKind.toggle) { return data.flag ? @tr("On") : @tr("Off"); }
         if (data.kind == ValueKind.confirmation) { return data.flag ? @tr("Yes") : @tr("No"); }
         if (data.kind == ValueKind.motor-protocol) { return data.whole == 0 ? "Bafang CAN" : data.whole == 1 ? "Tongsheng UART" : data.whole == 2 ? "Bafang UART" : "BBS-FW"; }

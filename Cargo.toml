@@ -35,7 +35,7 @@ embedded-io = "0.7"
 embedded-io-async = "0.7"
 bt-hci = "0.10"
 bt-hci-transport = "0.1"
-trouble-host = { version = "=0.8.0", default-features = false, features = ["peripheral", "gatt", "derive", "default-packet-pool", "security"] }
+trouble-host = { version = "=0.8.0", default-features = false, features = ["peripheral", "central", "scan", "gatt", "derive", "default-packet-pool", "security", "legacy-pairing"] }
 littlefs_rust = { package = "littlefs2-rust", version = "=0.1.1", default-features = false }
 slint = { version = "=1.15.1", default-features = false, features = ["compat-1-2", "unsafe-single-threaded", "libm", "renderer-software"] }
 

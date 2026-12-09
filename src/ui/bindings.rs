@@ -34,6 +34,9 @@ impl From<Item> for MenuItem {
             Item::Back => Self::Back,
             Item::Bluetooth => Self::Bluetooth,
             Item::BluetoothSettings => Self::BluetoothSettings,
+            Item::PairRemote => Self::PairRemote,
+            Item::ForgetRemote => Self::ForgetRemote,
+            Item::RemoteSettings => Self::RemoteSettings,
             Item::Advanced => Self::Advanced,
             Item::Current => Self::Current,
             Item::Speed => Self::Speed,
@@ -81,6 +84,7 @@ impl From<Page> for MenuPage {
             Page::Start => Self::Start,
             Page::Service => Self::Service,
             Page::Bluetooth => Self::Bluetooth,
+            Page::Remote => Self::Remote,
         }
     }
 }

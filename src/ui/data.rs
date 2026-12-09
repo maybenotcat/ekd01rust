@@ -57,4 +57,7 @@ pub enum Item {
     StockSettings,
     PairDevice,
     BluetoothSettings,
+    PairRemote,
+    ForgetRemote,
+    RemoteSettings,
 }

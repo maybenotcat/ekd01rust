@@ -21,6 +21,7 @@ ekd01-board = { path = "../../ekd01-board" }
 mt2502-hal = { path = "../../mt2502-hal", features = ["register-tests"] }
 bitflags = "2"
 critical-section = { version = "1.2", features = ["std"] }
+portable-atomic = { version = "1.11", features = ["critical-section"] }
 littlefs_rust = { package = "littlefs2-rust", path = "../../third_party/littlefs_rust", default-features = false }
 
 [dev-dependencies]

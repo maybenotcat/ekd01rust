@@ -1,8 +1,45 @@
 import { PageFrame } from "components.slint";
 import { SettingRow } from "settings.slint";
-import { ClientRow } from "types.slint";
+import { ClientRow, MenuEntry, MenuItem } from "types.slint";
+import { UiText } from "text.slint";
+import { MenuText } from "menu-labels.slint";
 import "../assets/NotoSans-Regular.ttf";
 import "../assets/EKD01Speed.ttf";
+
+export component RemotePage inherits PageFrame {
+    in property <int> state: 3;
+    in property <bool> configured: true;
+    in property <bool> searching;
+    in property <int> selected: 2;
+    in property <[MenuEntry]> items: [
+        { kind: MenuItem.pair-remote }, { kind: MenuItem.forget-remote }, { kind: MenuItem.back },
+    ];
+    title: @tr("Remote");
+    Rectangle {
+        x: 8px; y: 36px; width: 304px; height: 66px;
+        background: #1c2939; border-radius: 6px;
+        Text {
+            x: 12px; y: 7px; width: 280px; height: 23px;
+            text: "AB Shutter3"; color: white; font-size: 18px;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            x: 13px; y: 42px; width: 8px; height: 8px; border-radius: 4px;
+            background: root.state == 3 ? #54cf99 : root.searching || root.state == 1 || root.state == 2 ? #e4ba60 : root.state == 4 ? #ff7373 : #83909c;
+        }
+        Text {
+            x: 30px; y: 33px; width: 262px; height: 26px;
+            text: UiText.remote-state(root.state, root.configured, root.searching);
+            color: white; font-size: 14px; vertical-alignment: center;
+        }
+    }
+    for entry[index] in root.items: SettingRow {
+        x: 8px; y: 108px + index * 36px;
+        label: entry.kind == MenuItem.pair-remote && root.searching ? @tr("Cancel search") : MenuText.label(entry.kind);
+        selected: index == root.selected;
+        disabled: entry.kind == MenuItem.pair-remote && root.state == 3;
+    }
+}
 
 export component PairingPage inherits PageFrame {
     in property <string> code: "123456";

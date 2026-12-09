@@ -498,6 +498,10 @@ impl<'d, P: PacketPool> ConnectionManager<'d, P> {
                 {
                     storage.security_level = SecurityLevel::NoEncryption;
                     storage.bondable = false;
+                    #[cfg(feature = "legacy-pairing")]
+                    {
+                        storage.legacy_just_works = false;
+                    }
                     self.security_manager.disconnect(storage);
                 }
                 #[cfg(feature = "att-queued-writes")]
@@ -557,6 +561,10 @@ impl<'d, P: PacketPool> ConnectionManager<'d, P> {
                 let identity = Identity::from(peer_addr);
                 storage.peer_identity = identity;
                 storage.role = role;
+                #[cfg(feature = "legacy-pairing")]
+                {
+                    storage.legacy_just_works = false;
+                }
                 storage.params = params;
                 #[cfg(feature = "subrating")]
                 {
@@ -893,6 +901,10 @@ impl<'d, P: PacketPool> ConnectionManager<'d, P> {
             let mut storage = self.connection_mut(index);
             match storage.state {
                 ConnectionState::Connected => {
+                    #[cfg(feature = "legacy-pairing")]
+                    if bondable && storage.legacy_just_works {
+                        return Err(Error::InvalidState);
+                    }
                     storage.bondable = bondable;
                     Ok(())
                 }
@@ -901,6 +913,24 @@ impl<'d, P: PacketPool> ConnectionManager<'d, P> {
         }
         #[cfg(not(feature = "security"))]
         Err(Error::NotSupported)
+    }
+
+    #[cfg(feature = "legacy-pairing")]
+    pub(crate) fn allow_legacy_just_works(&self, index: u8) -> Result<(), Error> {
+        let mut storage = self.connection_mut(index);
+        if storage.state != ConnectionState::Connected {
+            return Err(Error::Disconnected);
+        }
+        if !crate::security_manager::link_policy::legacy_just_works_allowed(
+            storage.role == LeConnRole::Central,
+            storage.bondable,
+            true,
+        ) || storage.security_level != SecurityLevel::NoEncryption
+        {
+            return Err(Error::InvalidState);
+        }
+        storage.legacy_just_works = true;
+        Ok(())
     }
 
     #[cfg(feature = "security")]
@@ -1201,6 +1231,8 @@ pub struct ConnectionStorage<P> {
     pub security_level: SecurityLevel,
     #[cfg(feature = "security")]
     pub bondable: bool,
+    #[cfg(feature = "legacy-pairing")]
+    pub legacy_just_works: bool,
     #[cfg(feature = "security")]
     pub oob_available: bool,
     #[cfg(feature = "security")]
@@ -1348,6 +1380,8 @@ impl<P> ConnectionStorage<P> {
             reassembly: PacketReassembly::new(),
             #[cfg(feature = "security")]
             bondable: false,
+            #[cfg(feature = "legacy-pairing")]
+            legacy_just_works: false,
             #[cfg(feature = "security")]
             oob_available: false,
             #[cfg(feature = "att-queued-writes")]

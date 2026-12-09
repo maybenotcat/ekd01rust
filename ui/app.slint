@@ -2,7 +2,7 @@ import { ClassicDashboard } from "classic.slint";
 import { Dz50Dashboard } from "dz50.slint";
 import { StandardDashboard } from "standard.slint";
 import { SettingsPage } from "settings.slint";
-import { PairingPage, PairedClientsPage } from "bluetooth.slint";
+import { PairingPage, PairedClientsPage, RemotePage } from "bluetooth.slint";
 import { ClientRow } from "types.slint";
 export { ClientRow } from "types.slint";
 import { RidePage } from "ride.slint";
@@ -37,6 +37,9 @@ export component Dashboard inherits Window {
     in property <string> pairing-code;
     in property <int> pairing-state;
     in property <bool> clients-active;
+    in property <int> remote-state;
+    in property <bool> remote-configured;
+    in property <bool> remote-searching;
     in property <bool> update-active;
     in property <int> update-phase;
     in property <string> update-progress;
@@ -132,9 +135,14 @@ export component Dashboard inherits Window {
         lights: root.dashboard-data.lights; bluetooth: root.dashboard-data.bluetooth;
         error: root.error; fault: root.dashboard-data.fault; status: root.status; status-error: root.status-error;
     }
-    if root.view == Screen.menu: SettingsPage {
+    if root.view == Screen.menu && root.menu-page != MenuPage.remote: SettingsPage {
         page: root.menu-page; items: root.menu-items; selected: root.menu-selected;
         imperial: root.imperial;
+        status: root.status; status-error: root.status-error;
+    }
+    if root.view == Screen.menu && root.menu-page == MenuPage.remote: RemotePage {
+        state: root.remote-state; configured: root.remote-configured; searching: root.remote-searching;
+        items: root.menu-items; selected: root.menu-selected;
         status: root.status; status-error: root.status-error;
     }
     if root.view == Screen.ride: RidePage {

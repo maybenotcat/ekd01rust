@@ -1049,3 +1049,27 @@ msgstr "?????????? ??????????"
 
 msgid "Work mode"
 msgstr "????? ??????"
+
+msgid "Find remote (60 s)"
+msgstr "Поиск пульта (60 с)"
+
+msgid "Forget remote"
+msgstr "Забыть пульт"
+
+msgid "Remote"
+msgstr "Пульт"
+
+msgid "Searching"
+msgstr "Поиск"
+
+msgid "Connecting"
+msgstr "Подключение"
+
+msgid "Not connected"
+msgstr "Не подключён"
+
+msgid "Not configured"
+msgstr "Не настроен"
+
+msgid "Cancel search"
+msgstr "Отменить поиск"

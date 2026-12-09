@@ -15,4 +15,5 @@ pub mod settings;
 pub mod motor;
 pub mod state;
 pub mod telemetry;
+pub mod remote;
 pub mod transport;

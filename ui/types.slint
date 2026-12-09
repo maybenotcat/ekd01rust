@@ -19,6 +19,7 @@ export enum MenuPage {
     start,
     service,
     bluetooth,
+    remote,
 }
 export enum MenuItem {
     display,
@@ -74,6 +75,8 @@ export enum MenuItem {
     bbs-settings,
     stock-settings,
     bluetooth-settings,
+    pair-remote, forget-remote,
+    remote-settings,
 }
 
 export enum StatusCode {
@@ -89,6 +92,7 @@ export enum ValueKind {
     metric-speed, wheel, millimetres, minutes, clock,
     toggle, confirmation, theme, language, distance-unit,
     levels, mode, kilometres, start-response, cadence, temperature, rotation, battery-source, motor-protocol,
+    remote-state,
 }
 
 // Integers stay separate from presentation, including fractional zero padding.

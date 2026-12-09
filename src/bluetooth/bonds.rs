@@ -21,6 +21,9 @@ pub struct BondRepository {
     journal: Option<BondJournal>,
 }
 impl BondRepository {
+    pub(super) fn shared_store(&self) -> SettingsStore {
+        self.store.clone()
+    }
     pub fn new(store: SettingsStore) -> Self {
         Self {
             store,

@@ -20,7 +20,7 @@ fn select(model: &mut UiModel, item: Item) {
 }
 
 #[test]
-fn bluetooth_submenu_groups_the_three_actions_and_returns_to_its_root_row() {
+fn bluetooth_submenu_groups_phone_and_remote_actions_and_returns_to_its_root_row() {
     let mut model = UiModel::new(Default::default());
     model.navigation.view = View::Menu;
     model.enter(Page::Root);
@@ -39,6 +39,7 @@ fn bluetooth_submenu_groups_the_three_actions_and_returns_to_its_root_row() {
             Item::Bluetooth,
             Item::PairDevice,
             Item::PairedClients,
+            Item::RemoteSettings,
             Item::Back
         ]
     );
@@ -47,6 +48,29 @@ fn bluetooth_submenu_groups_the_three_actions_and_returns_to_its_root_row() {
     assert!(model.step(power(), 1).contains(Actions::PAIR_DEVICE));
     select(&mut model, Item::PairedClients);
     assert!(model.step(power(), 2).contains(Actions::CLIENTS_OPEN));
+    select(&mut model, Item::RemoteSettings);
+    model.step(power(), 2);
+    assert_eq!(model.navigation.page, Page::Remote);
+    assert!(!(0..model.count()).any(|i| model.item(i) == Item::ForgetRemote));
+    select(&mut model, Item::PairRemote);
+    let remote_pair = model.step(power(), 2);
+    assert!(remote_pair.contains(Actions::PAIR_REMOTE));
+    assert!(!remote_pair.intersects(Actions::PAIR_DEVICE | Actions::CLIENTS_OPEN));
+    use crate::bluetooth::remote::control::RemoteStatus;
+    model.update_remote(RemoteStatus::Searching, true, true);
+    assert!(model.step(power(), 2).contains(Actions::CANCEL_REMOTE));
+    model.update_remote(RemoteStatus::Ready, true, false);
+    assert_eq!(model.item(model.navigation.selected), Item::Back);
+    select(&mut model, Item::PairRemote);
+    assert!(!model.step(power(), 2).contains(Actions::PAIR_REMOTE));
+    select(&mut model, Item::ForgetRemote);
+    let remote_forget = model.step(power(), 2);
+    assert!(remote_forget.contains(Actions::FORGET_REMOTE));
+    assert!(!remote_forget.intersects(Actions::PAIR_DEVICE | Actions::CLIENT_REVOKE));
+    select(&mut model, Item::Back);
+    model.step(power(), 3);
+    assert_eq!(model.navigation.page, Page::Bluetooth);
+    assert_eq!(model.item(model.navigation.selected), Item::RemoteSettings);
     select(&mut model, Item::Back);
     model.step(power(), 3);
     assert_eq!(model.navigation.page, Page::Root);
@@ -54,6 +78,21 @@ fn bluetooth_submenu_groups_the_three_actions_and_returns_to_its_root_row() {
         model.item(model.navigation.selected),
         Item::BluetoothSettings
     );
+}
+
+#[test]
+fn remote_status_changes_preserve_back_selection_when_forget_appears_or_disappears() {
+    use crate::bluetooth::remote::control::RemoteStatus;
+    let mut model = UiModel::new(Default::default());
+    model.navigation.view = View::Menu;
+    model.enter(Page::Remote);
+    select(&mut model, Item::Back);
+    model.update_remote(RemoteStatus::Ready, true, false);
+    assert_eq!(model.item(model.navigation.selected), Item::Back);
+    select(&mut model, Item::ForgetRemote);
+    model.update_remote(RemoteStatus::Idle, false, false);
+    assert_eq!(model.item(model.navigation.selected), Item::Back);
+    assert_eq!(model.count(), 2);
 }
 
 #[test]

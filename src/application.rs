@@ -42,6 +42,7 @@ enum MotorRead {
 pub struct Application {
     _outputs: ekd01_board::outputs::BoardOutputs,
     flash: FlashBus,
+    store: SettingsStore,
     update: crate::update::DisplayUpdate,
     remote_reboot: Option<u32>,
     pmu: Pmu,
@@ -80,6 +81,11 @@ impl Application {
         let available = flash.available();
         let bus: FlashBus = Rc::new(RefCell::new(flash));
         let store = SettingsStore::new(bus.clone());
+        crate::bluetooth::remote::control::RemoteControl::set_configured(
+            crate::bluetooth::remote::peer::PeerStore::load(store.clone())
+                .selected()
+                .is_some(),
+        );
         let bonds = Rc::new(RefCell::new(crate::bluetooth::bonds::BondRepository::new(
             store.clone(),
         )));
@@ -102,10 +108,11 @@ impl Application {
         spawner.spawn(bluetooth_task(bus.clone(), bonds.clone()).unwrap());
         DebugUart::log("[UI] APPLICATION_READY\n");
         Self {
-            update: crate::update::DisplayUpdate::new(bus.clone(), store),
+            update: crate::update::DisplayUpdate::new(bus.clone(), store.clone()),
             remote_reboot: None,
             _outputs: outputs,
             flash: bus,
+            store,
             pmu,
             rtc: Rtc::new(),
             backlight,
@@ -202,6 +209,30 @@ impl Application {
             self.save_pending = true;
             crate::bluetooth::pairing::PairingControl::open(now);
             BluetoothControl::set_enabled(true);
+        }
+        if actions.contains(Actions::PAIR_REMOTE)
+            && crate::bluetooth::remote::control::RemoteControl::pair(now)
+        {
+            self.model.preferences.settings.bluetooth = true;
+            self.save_pending = true;
+            BluetoothControl::set_enabled(true);
+            DebugUart::log("[REMOTE] SEARCH_WINDOW_OPEN; 60 seconds\n");
+        }
+        if actions.contains(Actions::CANCEL_REMOTE) {
+            crate::bluetooth::remote::control::RemoteControl::cancel_pairing();
+        }
+        if actions.contains(Actions::FORGET_REMOTE) {
+            crate::bluetooth::remote::control::RemoteControl::forget();
+            let generation = crate::bluetooth::remote::control::RemoteControl::forget_generation();
+            let result =
+                crate::bluetooth::remote::peer::PeerStore::load(self.store.clone()).save(None);
+            if result.is_ok() {
+                crate::bluetooth::remote::control::RemoteControl::forget_saved(generation);
+                DebugUart::log("[REMOTE] FORGOTTEN\n");
+            } else {
+                self.model.save_error = true;
+                DebugUart::log("[REMOTE] FORGET_SAVE_FAILED\n");
+            }
         }
         let model = &mut self.model;
         if actions.contains(Actions::CONTROLS) {
@@ -512,6 +543,32 @@ impl Application {
             }
             self.buttons.service(&self.pmu, now);
             let mut actions = Actions::empty();
+            actions |= self.model.update_remote(
+                crate::bluetooth::remote::control::RemoteControl::status(),
+                crate::bluetooth::remote::control::RemoteControl::configured(),
+                crate::bluetooth::remote::control::RemoteControl::pairing(now),
+            );
+            while let Some(step) = crate::bluetooth::remote::control::RemoteControl::take(now) {
+                if self.power.state == PowerState::Running
+                    && BluetoothControl::enabled()
+                    && !crate::bluetooth::rpc::bulk()
+                {
+                    self.last_activity = now;
+                    DebugUart::log(
+                        if matches!(step, crate::bluetooth::remote::hid::AssistStep::Up) {
+                            "[REMOTE] ASSIST_UP\n"
+                        } else {
+                            "[REMOTE] ASSIST_DOWN\n"
+                        },
+                    );
+                    let action = self.model.remote_assist(matches!(
+                        step,
+                        crate::bluetooth::remote::hid::AssistStep::Up
+                    ));
+                    actions |= action;
+                    self.actions(action, now);
+                }
+            }
             for _ in 0..16 {
                 let keys = self.buttons.take(now);
                 let transitions =

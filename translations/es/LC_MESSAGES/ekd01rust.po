@@ -924,3 +924,27 @@ msgstr "Calibraci?n de tensi?n"
 
 msgid "Work mode"
 msgstr "Modo de trabajo"
+
+msgid "Find remote (60 s)"
+msgstr "Buscar mando (60 s)"
+
+msgid "Forget remote"
+msgstr "Olvidar mando"
+
+msgid "Remote"
+msgstr "Mando"
+
+msgid "Searching"
+msgstr "Buscando"
+
+msgid "Connecting"
+msgstr "Conectando"
+
+msgid "Not connected"
+msgstr "Desconectado"
+
+msgid "Not configured"
+msgstr "Sin configurar"
+
+msgid "Cancel search"
+msgstr "Cancelar búsqueda"

@@ -156,6 +156,10 @@ fn bluetooth_pages_render_in_all_languages_and_pairing_code_is_visible() {
             (2, "pair-code", "123456", 3, false, false, 2, 0),
             (2, "pair-wait", "", 2, false, false, 2, 0),
             (2, "pair-failed", "", 5, false, false, 2, 0),
+            (3, "remote-connected", "", 3, false, false, 0, 2),
+            (4, "remote-disconnected", "", 0, false, false, 0, 0),
+            (5, "remote-unconfigured", "", 0, false, false, 0, 0),
+            (6, "remote-searching", "", 1, false, false, 0, 0),
         ] {
             probe.set_page(page);
             probe.set_code(code.into());

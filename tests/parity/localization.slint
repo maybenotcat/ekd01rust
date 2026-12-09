@@ -2,7 +2,7 @@ import { UiText } from "../../ui/text.slint";
 import { BatteryPage } from "../../ui/battery.slint";
 import { BbsText, BbsSettingsPage } from "../../ui/bbs-settings.slint";
 import { SettingsPage } from "../../ui/settings.slint";
-import { PairingPage, PairedClientsPage } from "../../ui/bluetooth.slint";
+import { PairingPage, PairedClientsPage, RemotePage } from "../../ui/bluetooth.slint";
 import { ClientRow } from "../../ui/types.slint";
 export { ClientRow } from "../../ui/types.slint";
 import "../../assets/NotoSans-Regular.ttf";
@@ -33,6 +33,7 @@ export component BluetoothRenderProbe inherits Window {
             {kind: MenuItem.bluetooth, value: {kind: ValueKind.toggle, flag: true}},
             {kind: MenuItem.pair-device, value: {kind: ValueKind.navigation}},
             {kind: MenuItem.paired-clients, value: {kind: ValueKind.navigation}},
+            {kind: MenuItem.remote-settings, value: {kind: ValueKind.remote-state, whole: 3, flag: true}},
             {kind: MenuItem.back, value: {kind: ValueKind.navigation}},
         ];
     }
@@ -40,6 +41,14 @@ export component BluetoothRenderProbe inherits Window {
         clients: root.clients; selected: root.selected; confirm: root.confirm; failed: root.failed;
     }
     if root.page == 2: PairingPage { code: root.code; state: root.state; }
+    if root.page >= 3 && root.page != 5: RemotePage {
+        state: root.state; configured: true; searching: root.page == 6;
+        selected: root.selected;
+    }
+    if root.page == 5: RemotePage {
+        state: root.state; configured: false; selected: root.selected;
+        items: [ {kind: MenuItem.pair-remote}, {kind: MenuItem.back} ];
+    }
 }
 
 export component BbsRenderProbe inherits Window {

@@ -1050,3 +1050,27 @@ msgstr ""
 
 msgid "Work mode"
 msgstr ""
+
+msgid "Find remote (60 s)"
+msgstr ""
+
+msgid "Forget remote"
+msgstr ""
+
+msgid "Remote"
+msgstr ""
+
+msgid "Searching"
+msgstr ""
+
+msgid "Connecting"
+msgstr ""
+
+msgid "Not connected"
+msgstr ""
+
+msgid "Not configured"
+msgstr ""
+
+msgid "Cancel search"
+msgstr ""

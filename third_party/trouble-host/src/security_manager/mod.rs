@@ -4,6 +4,7 @@
 
 mod constants;
 pub(crate) mod crypto;
+pub(crate) mod link_policy;
 mod pairing;
 mod types;
 use core::cell::{Ref, RefCell};
@@ -227,6 +228,23 @@ struct SmpCommand<'a> {
 }
 
 impl Inner {
+    #[cfg(feature = "legacy-pairing")]
+    fn legacy_just_works<P>(storage: &ConnectionStorage<P>) -> bool {
+        link_policy::legacy_just_works_allowed(
+            storage.role == LeConnRole::Central,
+            storage.bondable,
+            storage.legacy_just_works,
+        )
+    }
+
+    fn local_io<P>(&self, storage: &ConnectionStorage<P>) -> IoCapabilities {
+        #[cfg(feature = "legacy-pairing")]
+        if Self::legacy_just_works(storage) {
+            return IoCapabilities::NoInputNoOutput;
+        }
+        let _ = storage;
+        self.io_capabilities
+    }
     fn is_idle(&self) -> bool {
         self.pairing_sm.as_ref().map(|sm| sm.result().is_some()).unwrap_or(true)
     }
@@ -373,7 +391,7 @@ impl Inner {
             self.pairing_sm = Some(Pairing::new_central(
                 self.connection_local_address(storage)?,
                 Self::connection_peer_address(storage),
-                self.io_capabilities,
+                self.local_io(storage),
             ));
         }
 
@@ -389,7 +407,7 @@ impl Inner {
                 .as_ref()
                 .is_some_and(|sm| sm.peer_address() == Self::connection_peer_address(storage) && sm.is_lesc_central())
         {
-            if self.secure_connections_only {
+            if self.secure_connections_only && !Self::legacy_just_works(storage) {
                 if payload[3] < crate::security_manager::constants::ENCRYPTION_KEY_SIZE_128_BITS {
                     return Err(Error::Security(Reason::EncryptionKeySize));
                 }
@@ -535,7 +553,9 @@ impl Inner {
         connections: &ConnectionManager<'_, P>,
         storage: &mut ConnectionStorage<P::Packet>,
     ) {
-        let Some(keypair) = self.keypair.as_ref() else { return; };
+        let Some(keypair) = self.keypair.as_ref() else {
+            return;
+        };
         let has_bond = bonds.iter().any(|b| b.identity.match_identity(&storage.peer_identity));
         if has_bond {
             storage.bond_rejected = true;
@@ -596,7 +616,7 @@ impl Inner {
         let peer_identity = storage.peer_identity;
         let local_address = self.connection_local_address(storage)?;
         let peer_address = Self::connection_peer_address(storage);
-        let local_io = self.io_capabilities;
+        let local_io = self.local_io(storage);
         let mut ops = PairingOpsImpl {
             bonds,
             events,
@@ -1342,6 +1362,85 @@ mod tests {
         // Match host startup: no pairing is processed before RNG seeding.
         manager.security_manager.set_random_generator_seed([7; 32]);
         manager
+    }
+
+    #[test]
+    #[cfg(feature = "legacy-pairing")]
+    fn remote_compatibility_is_per_link_and_cleared_on_reuse() {
+        use core::task::Poll;
+        let mgr = setup_manager();
+        mgr.security_manager.set_secure_connections_only(true);
+        mgr.security_manager.set_io_capabilities(IoCapabilities::DisplayOnly);
+        let remote_handle = ConnHandle::new(1);
+        let phone_handle = ConnHandle::new(2);
+        unwrap!(mgr.connect(
+            remote_handle,
+            Address::random([1; 6]),
+            LeConnRole::Central,
+            ConnParams::new()
+        ));
+        unwrap!(mgr.connect(
+            phone_handle,
+            Address::random([2; 6]),
+            LeConnRole::Peripheral,
+            ConnParams::new()
+        ));
+        let Poll::Ready(remote) = mgr.poll_accept(LeConnRole::Central, &[], None) else {
+            panic!("remote");
+        };
+        let Poll::Ready(phone) = mgr.poll_accept(LeConnRole::Peripheral, &[], None) else {
+            panic!("phone");
+        };
+        assert!(phone.allow_legacy_just_works().is_err());
+        unwrap!(remote.allow_legacy_just_works());
+        assert!(remote.set_bondable(true).is_err());
+        unwrap!(mgr.with_connected_handle(remote_handle, |storage| {
+            let inner = mgr.security_manager.inner.borrow();
+            assert!(inner.secure_connections_only);
+            assert!(Inner::legacy_just_works(storage));
+            assert_eq!(inner.local_io(storage), IoCapabilities::NoInputNoOutput);
+            Ok(())
+        }));
+        unwrap!(mgr.with_connected_handle(phone_handle, |storage| {
+            assert!(!Inner::legacy_just_works(storage));
+            assert_eq!(
+                mgr.security_manager.inner.borrow().local_io(storage),
+                IoCapabilities::DisplayOnly
+            );
+            let mut inner = test_inner(Address::random([9; 6]));
+            inner.pairing_sm = None;
+            inner.secure_connections_only = true;
+            let mut bonds: heapless::Vec<BondInformation, 4> = heapless::Vec::new();
+            let events = Channel::<NoopRawMutex, SecurityEventData, 3>::new();
+            let command = SmpCommand {
+                command: Command::PairingRequest,
+                payload: &[3, 0, 1, 16, 0, 0],
+                handle: phone_handle,
+                peer_identity: storage.peer_identity,
+            };
+            assert_eq!(
+                inner.handle_peripheral(&mut bonds, &events, &command, mgr, storage),
+                Err(Error::Security(Reason::AuthenticationRequirements))
+            );
+            Ok(())
+        }));
+        unwrap!(mgr.disconnected(remote_handle, bt_hci::param::Status::UNSPECIFIED));
+        drop(remote);
+        unwrap!(mgr.connect(
+            remote_handle,
+            Address::random([3; 6]),
+            LeConnRole::Peripheral,
+            ConnParams::new()
+        ));
+        let Poll::Ready(reused) = mgr.poll_accept(LeConnRole::Peripheral, &[], None) else {
+            panic!("reused");
+        };
+        assert!(reused.allow_legacy_just_works().is_err());
+        unwrap!(mgr.with_connected_handle(remote_handle, |storage| {
+            assert!(!storage.legacy_just_works);
+            assert!(!Inner::legacy_just_works(storage));
+            Ok(())
+        }));
     }
 
     #[test]

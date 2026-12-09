@@ -685,15 +685,22 @@ impl<'stack, P: PacketPool> Connection<'stack, P> {
         self.manager.request_security(self.index, true)
     }
 
+    /// Allow legacy Just Works for this unbonded central-role connection only.
+    /// Incoming peripheral-role connections and bondable links are rejected.
+    #[cfg(feature = "legacy-pairing")]
+    pub fn allow_legacy_just_works(&self) -> Result<(), Error> {
+        self.manager.allow_legacy_just_works(self.index)
+    }
+
     /// Check if the peer is a bonded device.
     #[cfg(feature = "security")]
     pub fn is_bonded_peer(&self) -> bool {
         self.manager.is_bonded_peer(self.index)
     }
 
-    /// Try to enable encryption with a bonded peer if it is not yet established
+    /// Enable encryption, initiating pairing if no usable bond exists.
     #[cfg(feature = "security")]
-    pub(crate) async fn try_enable_encryption(&self) -> Result<(), Error> {
+    pub async fn try_enable_encryption(&self) -> Result<(), Error> {
         self.manager.try_enable_encryption(self.index).await
     }
 

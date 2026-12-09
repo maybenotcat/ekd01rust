@@ -989,6 +989,7 @@ dependencies = [
  "littlefs2-rust",
  "miniz_oxide 0.8.9",
  "mt2502-hal",
+ "portable-atomic",
  "rspolib",
  "sha2",
  "slint",

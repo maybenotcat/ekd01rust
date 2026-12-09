@@ -1,5 +1,6 @@
 //! Native source-level checks. The NOR backend is substituted; no CPU is emulated.
 extern crate alloc;
+pub mod remote_reports;
 #[cfg(test)]
 #[path = "../../src/soc/executor/dispatch.rs"]
 mod executor_dispatch;

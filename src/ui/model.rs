@@ -20,6 +20,8 @@ bitflags::bitflags! {
         const PAIR_DEVICE=65536;
         const CLIENTS_OPEN=131072; const CLIENT_REVOKE=262144;
         const UPDATE_OPEN=524288; const UPDATE_CANCEL=1048576;
+        const PAIR_REMOTE=2097152; const FORGET_REMOTE=4194304;
+        const CANCEL_REMOTE=8388608;
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -46,6 +48,7 @@ pub enum Page {
     Start,
     Service,
     Bluetooth,
+    Remote,
 }
 const LEVEL_ITEMS: [Item; 9] = [
     Item::Level1,
@@ -96,7 +99,8 @@ impl Page {
             ],
             Self::Motor => &[Levels, Limit, Wheel, Circumference, Advanced, Back],
             Self::Information => &[BatteryInfo, Errors, ErrorClear, Diagnostics, Back],
-            Self::Bluetooth => &[Bluetooth, PairDevice, PairedClients, Back],
+            Self::Bluetooth => &[Bluetooth, PairDevice, PairedClients, RemoteSettings, Back],
+            Self::Remote => &[PairRemote, Back],
             Self::Advanced => &[Current, Speed, Start, PowerMode, Back],
             Self::Service => &[
                 ServiceInterval,
@@ -120,6 +124,7 @@ impl Page {
             Self::Start => (Self::Advanced, Item::Start),
             Self::Service => (Self::Display, Item::Service),
             Self::Bluetooth => (Self::Root, Item::BluetoothSettings),
+            Self::Remote => (Self::Bluetooth, Item::RemoteSettings),
         }
     }
 }
@@ -146,6 +151,9 @@ pub struct BasicDraft {
     pub dirty: bool,
 }
 pub struct UiModel {
+    pub remote_status: crate::bluetooth::remote::control::RemoteStatus,
+    pub remote_configured: bool,
+    pub remote_searching: bool,
     pub update: super::update::UpdateMenu,
     pub clients: super::clients::ClientMenu,
     pub bbs: super::bbs_fw::Editor,
@@ -181,6 +189,9 @@ impl UiModel {
             );
         }
         Self {
+            remote_status: Default::default(),
+            remote_configured: false,
+            remote_searching: false,
             update: super::update::UpdateMenu::default(),
             clients: super::clients::ClientMenu::default(),
             bbs: super::bbs_fw::Editor::default(),
@@ -241,6 +252,8 @@ impl UiModel {
             } else {
                 &[Item::Limit, Item::Wheel, Item::Back]
             }
+        } else if self.navigation.page == Page::Remote && self.remote_configured {
+            &[Item::PairRemote, Item::ForgetRemote, Item::Back]
         } else {
             self.navigation.page.items()
         }
@@ -251,6 +264,36 @@ impl UiModel {
         } else {
             self.page_items().len()
         }
+    }
+    pub fn update_remote(
+        &mut self,
+        status: crate::bluetooth::remote::control::RemoteStatus,
+        configured: bool,
+        searching: bool,
+    ) -> Actions {
+        if self.remote_status == status
+            && self.remote_configured == configured
+            && self.remote_searching == searching
+        {
+            return Actions::empty();
+        }
+        let selected = if status == crate::bluetooth::remote::control::RemoteStatus::Ready
+            && self.navigation.page == Page::Remote
+            && self.item(self.navigation.selected) == Item::PairRemote
+        {
+            Item::Back
+        } else {
+            self.item(self.navigation.selected)
+        };
+        self.remote_status = status;
+        self.remote_configured = configured;
+        self.remote_searching = searching;
+        if self.navigation.page == Page::Remote {
+            self.navigation.selected = (0..self.count())
+                .find(|&index| self.item(index) == selected)
+                .unwrap_or(self.count() - 1);
+        }
+        Actions::REDRAW
     }
     pub fn item(&self, row: usize) -> Item {
         if self.navigation.page.parameter().is_some() {
@@ -313,6 +356,28 @@ impl UiModel {
         } else {
             value.saturating_sub(step).max(min)
         }
+    }
+    /// Remote keys change assist even while a menu is visible; never navigate it.
+    pub fn remote_assist(&mut self, up: bool) -> Actions {
+        let maximum = if self.motor_protocol == crate::motor::mode::MotorProtocol::TongshengUart {
+            5
+        } else {
+            self.preferences.settings.levels
+        };
+        let before = self.assist;
+        self.assist = if up {
+            self.assist.saturating_add(1).min(maximum)
+        } else {
+            self.assist.saturating_sub(1)
+        };
+        let mut actions = Actions::empty();
+        if self.assist != before {
+            actions |= Actions::CONTROLS | Actions::REDRAW;
+        }
+        if self.motor_protocol == crate::motor::mode::MotorProtocol::BbsFw {
+            actions |= Actions::ASSIST_INTENT | Actions::CONTROLS;
+        }
+        actions
     }
     fn draft_mut(&mut self) -> &mut Draft {
         if self.navigation.page == Page::Start {
@@ -545,7 +610,21 @@ impl UiModel {
         let mut actions = Actions::REDRAW;
         match item {
             BluetoothSettings => self.enter(Page::Bluetooth),
+            RemoteSettings => {
+                self.enter(Page::Remote);
+                if self.remote_status == crate::bluetooth::remote::control::RemoteStatus::Ready {
+                    self.navigation.selected = self.count() - 1;
+                }
+            }
             PairDevice => actions |= Actions::PAIR_DEVICE,
+            PairRemote if self.remote_searching => actions |= Actions::CANCEL_REMOTE,
+            PairRemote
+                if self.remote_status != crate::bluetooth::remote::control::RemoteStatus::Ready =>
+            {
+                actions |= Actions::PAIR_REMOTE
+            }
+            PairRemote => {}
+            ForgetRemote => actions |= Actions::FORGET_REMOTE,
             PairedClients => actions |= Actions::CLIENTS_OPEN,
             FirmwareUpdate => actions |= Actions::UPDATE_OPEN,
             StockSettings => {

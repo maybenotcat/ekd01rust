@@ -205,6 +205,11 @@ impl Presenter<'_> {
             ),
             Units => DisplayValue::missing(ValueKind::DistanceUnit),
             Bluetooth => DisplayValue::option(ValueKind::Toggle, s.bluetooth),
+            RemoteSettings => DisplayValue {
+                flag: self.model.remote_configured,
+                fraction: self.model.remote_searching as i32,
+                ..DisplayValue::number(ValueKind::RemoteState, self.model.remote_status as i32)
+            },
             AutoOff => DisplayValue::number(ValueKind::Minutes, s.auto_off_minutes as i32),
             Hour | Minute => DisplayValue {
                 available: self.model.clock_valid,
@@ -675,6 +680,9 @@ impl UserInterface {
             now,
         };
         let c = &self.component;
+        c.set_remote_state(model.remote_status as i32);
+        c.set_remote_configured(model.remote_configured);
+        c.set_remote_searching(model.remote_searching);
         c.set_pairing_active(crate::bluetooth::pairing::PairingControl::enabled(now));
         c.set_pairing_state(crate::bluetooth::state::BluetoothControl::state() as i32);
         c.set_clients_active(model.clients.open);

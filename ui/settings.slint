@@ -8,6 +8,8 @@ export component SettingRow inherits Rectangle {
     in property <string> label;
     in property <string> value;
     in property <bool> selected;
+    in property <bool> disabled;
+    opacity: root.disabled ? 0.45 : 1;
     width: 304px;
     height: 34px;
     background: root.selected ? #24475b : #1c2939;

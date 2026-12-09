@@ -11,7 +11,8 @@ use trouble_host::{
     prelude::*,
 };
 
-#[gatt_server(connections_max=1,mutex_type=NoopRawMutex,attribute_table_size=32)]
+// CCCDs use the global connection index, including the independent HID link.
+#[gatt_server(connections_max=2,mutex_type=NoopRawMutex,attribute_table_size=32)]
 struct Server {
     telemetry: BikeTelemetry,
     application: AppService,
@@ -74,13 +75,14 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
             // Borrow the transport so dropping the stack returns power-management
             // control to the board driver without unsafe controller extraction.
             let external = ExternalController::<_, 4>::new(&controller.transport);
-            // Ten committed bonds plus one temporary newly authenticated pairing.
-            let mut resources: HostResources<DefaultPacketPool, 1, 3, 1, 11> = HostResources::new();
+            // Ten phone bonds, one pending phone bond, one ephemeral HID key.
+            let mut resources: HostResources<DefaultPacketPool, 2, 6, 1, 12> = HostResources::new();
             let stack_start = crate::soc::time::Timer::now();
             let motor_start = crate::motor::worker::progress().0;
             let stack = trouble_host::new(external, &mut resources)
                 .set_controller_address_resolution(false)
                 .set_io_capabilities(IoCapabilities::DisplayOnly)
+                .set_secure_connections_only(true)
                 .build();
             DebugUart::hex(
                 "[BT] STACK_CREATE_TICKS",
@@ -299,9 +301,14 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                         // Bonded clients can retain the original GATT database.
                                         // Write Commands on the existing request handle carry the
                                         // same stream packets; RPC uses Write Requests exclusively.
-                                        let stream_write = write.handle() == server.application.stream.handle
-                                            || (write.handle() == server.application.request.handle
-                                                && matches!(event.payload().incoming(), AttClient::Command(AttCmd::Write { .. })));
+                                        let stream_write = write.handle()
+                                            == server.application.stream.handle
+                                            || (write.handle()
+                                                == server.application.request.handle
+                                                && matches!(
+                                                    event.payload().incoming(),
+                                                    AttClient::Command(AttCmd::Write { .. })
+                                                ));
                                         if stream_write {
                                             // The sender has at most eight packets in flight. A
                                             // status RPC acknowledges only the contiguous RAM prefix.
@@ -313,7 +320,9 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                                 }
                                             });
                                         }
-                                        if !stream_write && write.handle() == server.application.request.handle {
+                                        if !stream_write
+                                            && write.handle() == server.application.request.handle
+                                        {
                                             let accepted = write.with_data(|offset, data| {
                                                 if offset != 0 || data.len() > 244 {
                                                     return false;
@@ -476,7 +485,21 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                 #[allow(unreachable_code)]
                 Ok::<(), trouble_host::BleHostError<super::transport::TransportError>>(())
             };
-            match select(wait_disabled(), select(runner.run(), application)).await {
+            let discovery = super::remote::Discovery::new();
+            let store = journal.borrow().shared_store();
+            let remote = super::remote::run(&stack, &discovery, store);
+            let applications = async {
+                match select(application, remote).await {
+                    Either::First(result) => result,
+                    Either::Second(()) => Err(trouble_host::Error::Other.into()),
+                }
+            };
+            match select(
+                wait_disabled(),
+                select(runner.run_with_handler(&discovery), applications),
+            )
+            .await
+            {
                 Either::First(()) => {
                     DebugUart::log("[BT] DISABLE_REQUESTED\n");
                     false
@@ -496,6 +519,10 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                 }
             }
         };
+        super::remote::control::RemoteControl::invalidate();
+        super::remote::control::RemoteControl::set_status(
+            super::remote::control::RemoteStatus::Idle,
+        );
         BluetoothControl::set_state(BluetoothState::Stopping);
         controller.transport.close().await;
         BluetoothControl::set_state(if failed {
