@@ -1,7 +1,13 @@
 //! Native cross-platform MT2502 USB flasher with the original binary DA.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+macro_rules! println {
+    ($($arg:tt)*) => { crate::gui::output(format_args!($($arg)*)) };
+}
+
 mod agent;
 mod brom;
 mod da;
+mod gui;
 mod images;
 mod port;
 mod wire;
@@ -40,8 +46,11 @@ fn help() {
         Native implementation; no Flash_tool.exe, DLLs, Python or auxiliary MCU update."
     );
 }
-fn run() -> Result<()> {
-    let mut args = std::env::args_os().skip(1);
+fn run(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+    cancelled: impl Fn() -> bool,
+    begin_device_io: impl FnOnce() -> bool,
+) -> Result<()> {
     let operation = args.next().unwrap_or_else(|| "help".into());
     let operation = operation.to_str().ok_or("Invalid command")?;
     if matches!(operation, "help" | "-h" | "--help") {
@@ -169,7 +178,10 @@ fn run() -> Result<()> {
         None
     };
     let timeout = Duration::from_secs(wait as u64);
-    let transport = port::wait(port.as_deref(), timeout)?;
+    let transport = port::wait(port.as_deref(), timeout, cancelled)?;
+    if !begin_device_io() {
+        return Err("Cancelled".into());
+    }
     let mut brom = brom::BootRom::connect(transport, timeout)?;
     let chip = brom.chip()?;
     chip.print();
@@ -275,7 +287,21 @@ fn run() -> Result<()> {
     Ok(())
 }
 fn main() -> ExitCode {
-    match run() {
+    let mut args = std::env::args_os().skip(1).peekable();
+    let result = if args.peek().is_none() {
+        gui::run()
+    } else {
+        #[cfg(windows)]
+        unsafe {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn AttachConsole(process_id: u32) -> i32;
+            }
+            AttachConsole(u32::MAX);
+        }
+        run(args, || false, || true)
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("ERROR: {error}");

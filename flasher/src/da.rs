@@ -146,7 +146,7 @@ impl<T: Read + Write> DownloadAgent<T> {
     pub fn verify(&mut self, image: &Image) -> Result<()> {
         let mut offset = 0;
         let mut progress = 0;
-        println!("VERIFY {}: 0%", image.name);
+        crate::gui::progress(true, &image.name, 0);
         self.read(image.physical, image.bytes.len() as u32, |bytes| {
             if image.bytes[offset..offset + bytes.len()] != *bytes {
                 return Err(format!(
@@ -158,7 +158,7 @@ impl<T: Read + Write> DownloadAgent<T> {
             offset += bytes.len();
             let percent = offset * 100 / image.bytes.len();
             if percent / 10 != progress / 10 || percent == 100 {
-                println!("VERIFY {}: {percent}%", image.name);
+                crate::gui::progress(true, &image.name, percent as u32);
                 progress = percent;
             }
             Ok(())
@@ -274,7 +274,7 @@ impl<T: Read + Write> DownloadAgent<T> {
             ))?;
             let percent = ((index * BLOCK + chunk.len()) * 100 / image.bytes.len()) as u32;
             if percent / 5 != last / 5 || percent == 100 {
-                println!("DOWNLOAD {}: {percent}%", image.name);
+                crate::gui::progress(false, &image.name, percent);
                 last = percent;
             }
         }

@@ -62,7 +62,7 @@ pub fn list() -> Result<()> {
     }
     Ok(())
 }
-pub fn wait(name: Option<&str>, timeout: Duration) -> Result<SerialLink> {
+pub fn wait(name: Option<&str>, timeout: Duration, cancelled: impl Fn() -> bool) -> Result<SerialLink> {
     let mut arrival = if name.is_none() {
         Some(PortArrival::new(port_names()?))
     } else {
@@ -76,6 +76,9 @@ pub fn wait(name: Option<&str>, timeout: Duration) -> Result<SerialLink> {
     let start = Instant::now();
     let mut last_error = String::new();
     while start.elapsed() < timeout {
+        if cancelled() {
+            return Err("Cancelled".into());
+        }
         let candidate = if let Some(name) = name {
             Some(name.to_string())
         } else {

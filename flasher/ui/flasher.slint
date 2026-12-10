@@ -1,0 +1,116 @@
+import { Button, CheckBox, LineEdit, TextEdit, ScrollView, ProgressIndicator } from "std-widgets.slint";
+
+export component FlasherWindow inherits Window {
+    title: "EKD01 Flasher";
+    min-width: 600px;
+    min-height: 510px;
+    preferred-width: 760px;
+    preferred-height: 580px;
+    background: #111820;
+
+    in-out property <string> kit;
+    in-out property <string> port;
+    in-out property <bool> bootloaders;
+    in-out property <bool> busy;
+    in property <bool> waiting;
+    callback cancel-wait();
+    in-out property <string> status: "Ready";
+    in-out property <string> log;
+    in property <string> progress-label;
+    in property <float> progress-value;
+    callback start(string);
+    in property <bool> russian;
+    in-out property <bool> browsing;
+    in property <string> folder-path;
+    in property <string> folder-error;
+    in property <[string]> folder-choices;
+    callback browse();
+    callback open-folder(int);
+    callback parent-folder();
+
+    if !root.browsing: VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        Text { text: "EKD01 Flasher"; font-size: 30px; font-weight: 700; color: #f0f7ff; }
+        Text { text: root.russian ? "Комплект прошивки" : "Flash kit"; color: #f0f7ff; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                text <=> root.kit;
+                placeholder-text: root.russian ? "Папка комплекта CAN или UART" : "CAN or UART flash-kit folder";
+                enabled: !root.busy;
+                horizontal-stretch: 1;
+            }
+            Button { text: root.russian ? "Обзор…" : "Browse…"; enabled: !root.busy; clicked => { root.browse(); } }
+        }
+        Text { text: root.russian ? "Последовательный порт" : "Serial port"; color: #f0f7ff; }
+        LineEdit {
+            text <=> root.port;
+            placeholder-text: root.russian ? "Автоматически или COM3 / /dev/ttyACM0" : "Automatic or COM3 / /dev/ttyACM0";
+            enabled: !root.busy;
+        }
+        Text {
+            text: root.port == ""
+                ? (root.russian ? "Поиск, сверка и прошивка ждут новый порт до 60 секунд. Подключите USB после запуска." : "Probe, Verify and Flash wait up to 60 seconds for a new port. Connect USB after starting.")
+                : (root.russian ? "Указанный порт открывается сразу. Если он недоступен, флешер ждёт до 60 секунд." : "The specified port opens immediately if available. Otherwise the flasher waits up to 60 seconds.");
+            color: #b6c8d8;
+            wrap: word-wrap;
+        }
+        CheckBox { text: root.russian ? "Записать загрузчик" : "Include bootloader"; checked <=> root.bootloaders; enabled: !root.busy; }
+        HorizontalLayout {
+            spacing: 8px;
+            Button { text: root.russian ? "План записи" : "Plan"; enabled: !root.busy; clicked => { root.start("plan"); } }
+            Button { text: root.russian ? "Найти дисплей" : "Probe"; enabled: !root.busy; clicked => { root.start("probe"); } }
+            Button { text: root.russian ? "Сверить" : "Verify"; enabled: !root.busy; clicked => { root.start("verify"); } }
+            Button { text: root.russian ? "Прошить" : "Flash"; primary: true; enabled: !root.busy; clicked => { root.start("download"); } }
+        }
+        Text { text: root.status; color: #96e5d6; wrap: word-wrap; }
+        if root.busy || root.progress-label != "": VerticalLayout {
+            spacing: 6px;
+            if root.progress-label != "": Text { text: root.progress-label; color: #f0f7ff; wrap: word-wrap; }
+            ProgressIndicator {
+                height: 6px;
+                progress: root.progress-value;
+                indeterminate: root.busy && root.progress-label == "";
+            }
+        }
+        if root.waiting: Button {
+            text: root.russian ? "Отменить ожидание" : "Cancel port wait";
+            clicked => { root.cancel-wait(); }
+        }
+        TextEdit { text: root.log; read-only: true; vertical-stretch: 1; }
+    }
+    if root.browsing: VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        Text {
+            text: root.russian ? "Выберите папку с прошивкой" : "Select the flash-kit folder";
+            font-size: 24px;
+            color: #f0f7ff;
+        }
+        Text { text: root.folder-path; color: #96e5d6; wrap: word-wrap; }
+        if root.folder-error != "": Text { text: root.folder-error; color: #ffb4a9; wrap: word-wrap; }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 4px;
+                for label[index] in root.folder-choices: Button {
+                    text: label;
+                    clicked => { root.open-folder(index); }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Button { text: root.russian ? "Выше" : "Up"; enabled: root.folder-path != ""; clicked => { root.parent-folder(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: root.russian ? "Отмена" : "Cancel"; clicked => { root.browsing = false; } }
+            Button {
+                text: root.russian ? "Выбрать папку" : "Select folder";
+                primary: true;
+                enabled: root.folder-path != "";
+                clicked => { root.kit = root.folder-path; root.browsing = false; }
+            }
+        }
+    }
+}
