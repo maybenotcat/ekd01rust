@@ -184,6 +184,10 @@ mod tests {
                     .push(7, offset as u32, &compressed[offset..end])
                     .unwrap();
                 offset = end;
+                if offset < compressed.len() {
+                    assert_eq!(receiver.finish(), Err(Status::Conflict));
+                    assert_eq!(receiver.received(), offset as u32);
+                }
                 assert_eq!(updater.io.writes, 0);
                 assert_eq!(updater.io.erases, 0);
             }
@@ -491,6 +495,8 @@ mod tests {
             }
             booted.io.available = true; // First-frame confirmation completed.
             booted.inspect_local().unwrap();
+            assert_eq!(booted.check_installed(OWNER, &manifest.sha256), Ok(()));
+            assert_eq!(booted.check_installed(OWNER, &[0; 32]), Err(Status::Conflict));
             assert_eq!(booted.phase(), Phase::Idle);
             assert_eq!(booted.progress(), (0, 0, 0));
             assert_eq!(booted.manifest(), None);
@@ -707,6 +713,18 @@ impl<S: Storage> Updater<S> {
     /// This does not grant another BLE client authority to take it over.
     pub fn inspect_local(&mut self) -> Result<(), Status> {
         self.load()
+    }
+    pub fn check_installed(&mut self, peer: Peer, hash: &[u8; 32]) -> Result<(), Status> {
+        self.load()?;
+        let record = self.record.ok_or(Status::Conflict)?;
+        if record.peer != peer {
+            return Err(Status::Unauthorized);
+        }
+        if record.phase != Phase::Activated || record.manifest.sha256 != *hash
+            || record.manifest.build_id != self.build || record.manifest.hardware != self.hardware {
+            return Err(Status::Conflict);
+        }
+        Ok(())
     }
     pub fn cancel_local(&mut self) -> Result<(), Status> {
         self.load()?;

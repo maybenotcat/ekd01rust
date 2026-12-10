@@ -7,6 +7,13 @@ use crate::{
     storage::FlashBus,
 };
 use ekd01_boot_contract as layout;
+use portable_atomic::{AtomicBool, Ordering};
+
+static CONFIRMED_THIS_BOOT: AtomicBool = AtomicBool::new(false);
+
+pub fn confirmed_this_boot() -> bool {
+    CONFIRMED_THIS_BOOT.load(Ordering::Acquire)
+}
 
 /// Capture the reset-time register handoff instead of trusting retained PSRAM
 /// after a warm reset through a different/legacy loader.
@@ -55,6 +62,7 @@ pub fn confirm_first_frame(bus: &FlashBus) {
     let mut state = embassy_boot::BlockingFirmwareState::new(flash, &mut buffer.0);
     if state.mark_booted().is_ok() {
         write32(layout::HANDOFF_ADDRESS + 12, 0);
+        CONFIRMED_THIS_BOOT.store(true, Ordering::Release);
         DebugUart::log("[BOOT] TRIAL_CONFIRMED\n");
     } else {
         DebugUart::log("[BOOT] TRIAL_CONFIRM_FAILED; next reset reverts\n");

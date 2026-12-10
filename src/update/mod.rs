@@ -101,6 +101,7 @@ pub struct DisplayUpdate {
     reported_phase: Phase,
     ram: Option<ram::RamTransfer>,
     next_token: u32,
+    last_upload: Option<(Peer, u32)>,
 }
 impl DisplayUpdate {
     pub fn local_status(&mut self) -> crate::ui::update::UpdateStatus {
@@ -147,6 +148,7 @@ impl DisplayUpdate {
             reported_phase: Phase::Idle,
             ram: None,
             next_token: 0,
+            last_upload: None,
         }
     }
     pub fn poll(&mut self) {
@@ -158,7 +160,14 @@ impl DisplayUpdate {
         }
         self.engine.poll();
         let phase = self.phase();
-        crate::bluetooth::rpc::set_bulk(matches!(phase, Phase::Receiving | Phase::Verifying));
+        let receiving = phase == Phase::Receiving && self.last_upload.is_some_and(|(peer, tick)| {
+            crate::bluetooth::rpc::peer() == Some((peer.kind, peer.address))
+                && crate::soc::time::Timer::now().wrapping_sub(tick) < 5 * 128
+        });
+        if !receiving {
+            self.last_upload = None;
+        }
+        crate::bluetooth::rpc::set_bulk(receiving || phase == Phase::Verifying);
         if phase != self.reported_phase {
             crate::soc::DebugUart::hex("[OTA] PHASE", phase as u32);
             if phase == Phase::Failed {
@@ -179,10 +188,11 @@ impl DisplayUpdate {
             // Missing/out-of-order data is not accepted. The next barrier reports
             // the unchanged prefix, so the sender retries rather than overruns.
             let before = ram.received();
-            if ram.push(token, offset, bytes).is_ok()
-                && (before == 0 || before / 65536 != ram.received() / 65536)
-            {
-                crate::soc::DebugUart::hex("[OTA] RAM_RECEIVED", ram.received());
+            if ram.push(token, offset, bytes).is_ok() {
+                self.last_upload = Some((peer, crate::soc::time::Timer::now()));
+                if before == 0 || before / 65536 != ram.received() / 65536 {
+                    crate::soc::DebugUart::hex("[OTA] RAM_RECEIVED", ram.received());
+                }
             }
         }
     }
@@ -283,6 +293,10 @@ impl DisplayUpdate {
                 }
             }
             opcode::UPDATE_STATUS if payload == [0] => self.engine.inspect(peer)?,
+            opcode::UPDATE_STATUS if payload.len() == 33 && payload[0] == 0 => {
+                self.engine.check_installed(peer, payload[1..].try_into().unwrap())?;
+                return Ok(alloc::vec![u8::from(boot::confirmed_this_boot())]);
+            }
             opcode::UPDATE_CHUNK if payload.len() >= 41 && payload[0] == 0 => {
                 if self.ram.is_some() {
                     return Err(Status::Unsupported);
@@ -303,6 +317,9 @@ impl DisplayUpdate {
                         }
                         if let Some(ram) = self.ram.as_mut() {
                             if let Err(error) = ram.finish() {
+                                if error == Status::Conflict {
+                                    return Err(error);
+                                }
                                 ram.release();
                                 self.engine.fail(error);
                                 return Err(error);
@@ -318,6 +335,9 @@ impl DisplayUpdate {
                 }
             }
             _ => return Err(Status::Invalid),
+        }
+        if matches!(operation, opcode::UPDATE_BEGIN | opcode::UPDATE_CHUNK) {
+            self.last_upload = Some((peer, crate::soc::time::Timer::now()));
         }
         Ok(self.snapshot())
     }
