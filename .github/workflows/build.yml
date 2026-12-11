@@ -98,6 +98,13 @@ jobs:
           restore-keys: |
             cargo-${{ runner.os }}-
 
+      - name: Install Linux flasher dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig1-dev
+          pkg-config --modversion fontconfig
+
       - name: Build flasher
         run: cargo build --locked --release --package ekd01-flasher --target ${{ matrix.target }} -Zbuild-std=std,panic_abort
 
