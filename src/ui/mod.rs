@@ -22,6 +22,8 @@ mod bindings;
 pub mod clients;
 mod dashboard;
 pub mod data;
+mod g2d;
+mod g2d_texture;
 pub mod model;
 pub mod power_flow;
 pub mod presentation;
@@ -64,6 +66,8 @@ pub struct UserInterface {
     pub component: Dashboard,
     window: Rc<MinimalSoftwareWindow>,
     framebuffer: Box<Framebuffer>,
+    g2d: mt2502_hal::g2d::G2d,
+    g2d_textures: g2d_texture::TextureBlitter,
     display: Display,
     statistics: Rc<slint::VecModel<Statistic>>,
     menu_items: Rc<slint::VecModel<MenuEntry>>,
@@ -104,11 +108,15 @@ impl UserInterface {
         component.set_statistics(statistics.clone().into());
         component.set_menu_items(menu_items.clone().into());
         component.show()?;
-        let framebuffer = Framebuffer::allocate();
+        let mut framebuffer = Framebuffer::allocate();
+        let mut g2d = g2d::probe(&mut framebuffer);
+        let g2d_textures = g2d_texture::TextureBlitter::probe(&mut g2d);
         Ok(Self {
             component,
             window,
             framebuffer,
+            g2d,
+            g2d_textures,
             display,
             statistics,
             menu_items,
@@ -143,7 +151,11 @@ impl UserInterface {
         }
         let mut dirty = None;
         self.window.draw_if_needed(|renderer| {
-            let region = renderer.render(&mut self.framebuffer.pixels, WIDTH);
+            let region = renderer.render_into_buffer(&mut g2d::RenderBuffer {
+                framebuffer: &mut self.framebuffer,
+                engine: &mut self.g2d,
+                textures: &mut self.g2d_textures,
+            });
             let origin = region.bounding_box_origin();
             let size = region.bounding_box_size();
             if size.width != 0 && size.height != 0 {

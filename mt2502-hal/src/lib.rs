@@ -34,6 +34,7 @@ pub mod watchdog;
 pub mod clocks;
 pub mod emi;
 pub mod error;
+pub mod g2d;
 pub mod lcd;
 pub mod memory_map;
 pub mod sfi;

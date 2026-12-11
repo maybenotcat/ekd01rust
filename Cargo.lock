@@ -1422,6 +1422,7 @@ dependencies = [
  "embedded-io-async",
  "embedded-storage",
  "heapless",
+ "i-slint-renderer-software",
  "littlefs2-rust",
  "miniz_oxide 0.8.9",
  "mt2502-hal",
