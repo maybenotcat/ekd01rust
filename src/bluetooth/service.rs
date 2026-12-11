@@ -44,6 +44,13 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
     if super::rom_dump::ENABLED {
         BluetoothController::dump_boot_rom(bus.clone()).await;
     }
+    // The generated characteristics allocate their backing buffers in one-shot
+    // StaticCells. Keep the table for the lifetime of the Bluetooth task.
+    let server = Server::new_with_config(GapConfig::Peripheral(PeripheralConfig {
+        name: "EKD01Free",
+        appearance: &appearance::power_device::GENERIC_POWER_DEVICE,
+    }))
+    .expect("GATT attribute table");
     loop {
         while !BluetoothControl::enabled() {
             BluetoothControl::set_state(BluetoothState::Off);
@@ -99,11 +106,6 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
             }
             let mut runner = stack.runner();
             let mut peripheral = stack.peripheral();
-            let server = Server::new_with_config(GapConfig::Peripheral(PeripheralConfig {
-                name: "EKD01Free",
-                appearance: &appearance::power_device::GENERIC_POWER_DEVICE,
-            }))
-            .expect("GATT attribute table");
             let _ = server.set(&server.telemetry.value, &TelemetryService::snapshot());
             let mut advert = [0; 31];
             let mut scan = [0; 31];
@@ -524,13 +526,17 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
             super::remote::control::RemoteStatus::Idle,
         );
         BluetoothControl::set_state(BluetoothState::Stopping);
+        DebugUart::log("[BT] TRANSPORT_CLOSE_ENTER\n");
         controller.transport.close().await;
+        DebugUart::log("[BT] TRANSPORT_CLOSE_EXIT\n");
         BluetoothControl::set_state(if failed {
             BluetoothState::Failed
         } else {
             BluetoothState::Off
         });
-        if BluetoothControl::enabled() {
+        // A new enable request during a normal shutdown starts a fresh session.
+        // Only a failed host needs an explicit disable before a retry.
+        if failed {
             wait_disabled().await;
         }
     }
