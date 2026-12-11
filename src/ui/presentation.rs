@@ -1,7 +1,8 @@
 use super::{
-    BatteryField, BatteryRow, BbsRow, ClientRow, CounterValue, DashboardData, DiagnosticsData,
+    BatteryField, BatteryRow, BbsRow, ClientRow, CounterValue, DiagnosticsData,
     DisplayValue, InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, StockRow,
     UserInterface, ValueKind,
+    dashboard::DashboardData,
     data::Item,
     model::{Page, UiModel, View},
 };
@@ -798,7 +799,7 @@ impl UserInterface {
                 );
                 c.set_bbs_result(p.bbs_status());
             }
-            View::Dashboard => c.set_dashboard_data(p.dashboard()),
+            View::Dashboard => p.dashboard().apply(c),
             View::Ride => Self::update_model(&self.statistics, p.ride_rows()),
             View::Menu => {
                 c.set_menu_page(model.navigation.page.into());

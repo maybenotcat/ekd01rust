@@ -20,8 +20,8 @@ import { AboutPage } from "about.slint";
 import { UiText } from "text.slint";
 export { UiText } from "text.slint";
 export { MenuText } from "menu-labels.slint";
-import { Screen, MenuItem, MenuPage, MenuEntry, Statistic, StatusCode, ValueKind, StatisticKind, DashboardData, InformationData, DiagnosticsData } from "types.slint";
-export { Screen, MenuItem, MenuPage, MenuEntry, Statistic, StatusCode, ValueKind, DisplayValue, CounterValue, StatisticKind, DashboardData, InformationData, DiagnosticsData } from "types.slint";
+import { Screen, MenuItem, MenuPage, MenuEntry, Statistic, StatusCode, ValueKind, StatisticKind, DisplayValue, InformationData, DiagnosticsData } from "types.slint";
+export { Screen, MenuItem, MenuPage, MenuEntry, Statistic, StatusCode, ValueKind, DisplayValue, CounterValue, StatisticKind, InformationData, DiagnosticsData } from "types.slint";
 import "../assets/NotoSans-Regular.ttf";
 import "../assets/EKD01Speed.ttf";
 
@@ -56,15 +56,20 @@ export component Dashboard inherits Window {
     in property <string> git-commit: "7adae99";
     in property <bool> git-modified;
     // Standalone preview data; the presenter supplies live numeric values.
-    in property <DashboardData> dashboard-data: {
-        speed-tenths: 253, speed-available: true, classic-speed-fill: 34,
-        power: { kind: ValueKind.power, whole: 742, fraction: 0, available: true, flag: false },
-        voltage: { kind: ValueKind.voltage, whole: 52, fraction: 7, available: true, flag: false },
-        battery: { kind: ValueKind.percent, whole: 78, fraction: 0, available: true, flag: false },
-        trip: { kind: ValueKind.distance-hundredths, whole: 12, fraction: 34, available: true, flag: false },
-        odometer: { kind: ValueKind.distance-tenths, whole: 321, fraction: 0, available: true, flag: false },
-        assist: 5, lights: true, bluetooth: 3, fault: false, error-code: 0, service-due: false,
-    };
+    in property <int> dashboard-speed-tenths: 253;
+    in property <bool> dashboard-speed-available: true;
+    in property <int> dashboard-classic-speed-fill: 34;
+    in property <DisplayValue> dashboard-power: { kind: ValueKind.power, whole: 742, fraction: 0, available: true, flag: false };
+    in property <DisplayValue> dashboard-voltage: { kind: ValueKind.voltage, whole: 52, fraction: 7, available: true, flag: false };
+    in property <DisplayValue> dashboard-battery: { kind: ValueKind.percent, whole: 78, fraction: 0, available: true, flag: false };
+    in property <DisplayValue> dashboard-trip: { kind: ValueKind.distance-hundredths, whole: 12, fraction: 34, available: true, flag: false };
+    in property <DisplayValue> dashboard-odometer: { kind: ValueKind.distance-tenths, whole: 321, fraction: 0, available: true, flag: false };
+    in property <int> dashboard-assist: 5;
+    in property <bool> dashboard-lights: true;
+    in property <int> dashboard-bluetooth: 3;
+    in property <bool> dashboard-fault: false;
+    in property <int> dashboard-error-code: 0;
+    in property <bool> dashboard-service-due: false;
     in property <[Statistic]> statistics;
     in property <[MenuEntry]> menu-items;
     in property <MenuPage> menu-page: MenuPage.root;
@@ -93,47 +98,47 @@ export component Dashboard inherits Window {
     in property <bool> status-error;
 
     private property <string> status: root.status-code == StatusCode.page-position ? "\{root.menu-selected + 1} / \{root.menu-items.length}" : UiText.status(root.status-code);
-    private property <string> error: UiText.dashboard-error(root.dashboard-data.fault, root.dashboard-data.error-code, root.dashboard-data.service-due);
-    private property <string> speed-integer: root.dashboard-data.speed-available ? "\{floor(root.dashboard-data.speed-tenths / 10)}" : "--";
-    private property <string> speed-fraction: root.dashboard-data.speed-available ? ".\{mod(root.dashboard-data.speed-tenths, 10)}" : ".-";
+    private property <string> error: UiText.dashboard-error(root.dashboard-fault, root.dashboard-error-code, root.dashboard-service-due);
+    private property <string> speed-integer: root.dashboard-speed-available ? "\{floor(root.dashboard-speed-tenths / 10)}" : "--";
+    private property <string> speed-fraction: root.dashboard-speed-available ? ".\{mod(root.dashboard-speed-tenths, 10)}" : ".-";
     private property <string> speed-unit: UiText.speed-unit(root.imperial);
-    private property <string> power: UiText.value(root.dashboard-data.power, root.imperial);
-    private property <int> power-fill: root.dashboard-data.power.available ? min(floor(max(root.dashboard-data.power.whole, 0) / 20), 100) : 0;
-    private property <string> voltage: UiText.value(root.dashboard-data.voltage, root.imperial);
-    private property <string> battery-text: UiText.value(root.dashboard-data.battery, root.imperial);
-    private property <int> battery: root.dashboard-data.battery.available ? root.dashboard-data.battery.whole : 0;
-    private property <string> trip: UiText.value(root.dashboard-data.trip, root.imperial);
-    private property <string> odometer: UiText.value(root.dashboard-data.odometer, root.imperial);
+    private property <string> power: UiText.value(root.dashboard-power, root.imperial);
+    private property <int> power-fill: root.dashboard-power.available ? min(floor(max(root.dashboard-power.whole, 0) / 20), 100) : 0;
+    private property <string> voltage: UiText.value(root.dashboard-voltage, root.imperial);
+    private property <string> battery-text: UiText.value(root.dashboard-battery, root.imperial);
+    private property <int> battery: root.dashboard-battery.available ? root.dashboard-battery.whole : 0;
+    private property <string> trip: UiText.value(root.dashboard-trip, root.imperial);
+    private property <string> odometer: UiText.value(root.dashboard-odometer, root.imperial);
 
     if root.view == Screen.dashboard && root.theme == 0: StandardDashboard {
         width: 320px; height: 240px;
         speed-integer: root.speed-integer; speed-fraction: root.speed-fraction;
-        speed-digit-count: !root.dashboard-data.speed-available ? 2 : root.dashboard-data.speed-tenths >= 1000 ? 3 : root.dashboard-data.speed-tenths >= 100 ? 2 : 1;
-        compact-speed: root.dashboard-data.speed-available && root.dashboard-data.speed-tenths >= 1000;
+        speed-digit-count: !root.dashboard-speed-available ? 2 : root.dashboard-speed-tenths >= 1000 ? 3 : root.dashboard-speed-tenths >= 100 ? 2 : 1;
+        compact-speed: root.dashboard-speed-available && root.dashboard-speed-tenths >= 1000;
         speed-unit: root.speed-unit; power: root.power; power-fill: root.power-fill;
         voltage: root.voltage; battery: root.battery; battery-text: root.battery-text;
-        assist-level: root.dashboard-data.assist; trip-text: root.trip; trip-caption: UiText.caption(StatisticKind.trip);
-        odometer-text: root.odometer; lights: root.dashboard-data.lights; bluetooth: root.dashboard-data.bluetooth;
-        status: root.status; status-error: root.status-error; error: root.error; fault: root.dashboard-data.fault;
+        assist-level: root.dashboard-assist; trip-text: root.trip; trip-caption: UiText.caption(StatisticKind.trip);
+        odometer-text: root.odometer; lights: root.dashboard-lights; bluetooth: root.dashboard-bluetooth;
+        status: root.status; status-error: root.status-error; error: root.error; fault: root.dashboard-fault;
     }
     if root.view == Screen.dashboard && root.theme == 1: ClassicDashboard {
         width: 320px; height: 240px;
-        speed-tenths: root.dashboard-data.speed-tenths; speed-available: root.dashboard-data.speed-available;
-        speed-fill: root.dashboard-data.classic-speed-fill;
+        speed-tenths: root.dashboard-speed-tenths; speed-available: root.dashboard-speed-available;
+        speed-fill: root.dashboard-classic-speed-fill;
         power-fill: root.power-fill;
         speed-unit: root.speed-unit; speed-max: root.imperial ? "47" : "75"; speed-mid: root.imperial ? "31" : "50";
         power: root.power; battery: root.battery; battery-text: root.battery-text;
-        voltage: root.voltage; assist: root.dashboard-data.assist; trip: root.trip; odometer: root.odometer;
-        lights: root.dashboard-data.lights; bluetooth: root.dashboard-data.bluetooth; error: root.error; fault: root.dashboard-data.fault;
+        voltage: root.voltage; assist: root.dashboard-assist; trip: root.trip; odometer: root.odometer;
+        lights: root.dashboard-lights; bluetooth: root.dashboard-bluetooth; error: root.error; fault: root.dashboard-fault;
         status: root.status; status-error: root.status-error;
     }
     if root.view == Screen.dashboard && root.theme == 2: Dz50Dashboard {
-        speed-tenths: root.dashboard-data.speed-tenths; speed-available: root.dashboard-data.speed-available;
+        speed-tenths: root.dashboard-speed-tenths; speed-available: root.dashboard-speed-available;
         speed-unit: root.speed-unit; power: root.power; power-fill: root.power-fill;
         battery: root.battery; battery-text: root.battery-text; voltage: root.voltage;
-        assist: root.dashboard-data.assist; trip: root.trip;
-        lights: root.dashboard-data.lights; bluetooth: root.dashboard-data.bluetooth;
-        error: root.error; fault: root.dashboard-data.fault; status: root.status; status-error: root.status-error;
+        assist: root.dashboard-assist; trip: root.trip;
+        lights: root.dashboard-lights; bluetooth: root.dashboard-bluetooth;
+        error: root.error; fault: root.dashboard-fault; status: root.status; status-error: root.status-error;
     }
     if root.view == Screen.menu && root.menu-page != MenuPage.remote: SettingsPage {
         page: root.menu-page; items: root.menu-items; selected: root.menu-selected;

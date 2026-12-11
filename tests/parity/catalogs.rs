@@ -122,6 +122,75 @@ fn catalogs_cover_every_source_message_and_about_label() {
 
 slint::include_modules!();
 
+#[path = "../../src/ui/dashboard.rs"]
+mod dashboard;
+
+#[test]
+fn dashboard_dirty_regions_on_assist_and_speed_updates() {
+    use slint::{
+        ComponentHandle,
+        platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel},
+    };
+    struct RenderPlatform(Rc<MinimalSoftwareWindow>);
+    impl slint::platform::Platform for RenderPlatform {
+        fn create_window_adapter(
+            &self,
+        ) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
+    slint::platform::set_platform(Box::new(RenderPlatform(window.clone()))).unwrap();
+    let dashboard = Dashboard::new().unwrap();
+    dashboard.show().unwrap();
+    window.set_size(slint::PhysicalSize::new(320, 240));
+    let mut pixels = vec![Rgb565Pixel::default(); 320 * 240];
+    for (theme, name) in [(0, "standard"), (1, "classic"), (2, "dz50")] {
+        dashboard.set_theme(theme);
+        let mut data = self::dashboard::DashboardData {
+            assist: 3,
+            speed_tenths: 253,
+            speed_available: true,
+            classic_speed_fill: 34,
+            lights: true,
+            bluetooth: 3,
+            ..Default::default()
+        };
+        data.clone().apply(&dashboard);
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut pixels, 320);
+        });
+        for operation in ["assist", "speed", "identical"] {
+            match operation {
+                "assist" => data.assist = 4,
+                "speed" => data.speed_tenths = 254,
+                _ => {}
+            }
+            let before = pixels.clone();
+            data.clone().apply(&dashboard);
+            window.request_redraw();
+            assert!(window.draw_if_needed(|renderer| {
+                let region = renderer.render(&mut pixels, 320);
+                let origin = region.bounding_box_origin();
+                let size = region.bounding_box_size();
+                let changed = before.iter().zip(&pixels).filter(|(a, b)| a != b).count();
+                println!(
+                    "{name} {operation}: dirty x={} y={} {}x{}, {changed} pixels changed",
+                    origin.x, origin.y, size.width, size.height
+                );
+                assert_eq!(changed == 0, operation == "identical");
+                match operation {
+                    "assist" => assert!(size.width <= 80 && size.height <= 90),
+                    "speed" => assert!(size.width <= 220 && size.height <= 140),
+                    _ => assert_eq!((size.width, size.height), (0, 0)),
+                }
+            }));
+        }
+    }
+}
+
 struct Platform;
 
 #[test]

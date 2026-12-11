@@ -20,6 +20,7 @@ pub mod bafang_uart;
 pub mod bbs_fw;
 mod bindings;
 pub mod clients;
+mod dashboard;
 pub mod data;
 pub mod model;
 pub mod power_flow;
