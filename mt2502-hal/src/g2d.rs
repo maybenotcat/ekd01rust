@@ -22,6 +22,7 @@ const L0_ADDR: u32 = BASE + 0x84;
 const L0_PITCH: u32 = BASE + 0x88;
 const L0_OFFSET: u32 = BASE + 0x8c;
 const L0_SIZE: u32 = BASE + 0x90;
+const L0_FONT_FOREGROUND_COLOR: u32 = BASE + 0x94;
 const L1_CON: u32 = BASE + 0xc0;
 const L1_PITCH: u32 = BASE + 0xc8;
 const L1_OFFSET: u32 = BASE + 0xcc;
@@ -43,6 +44,8 @@ const DISABLE_BG: u32 = 1 << 19;
 const RECT_FILL: u32 = 1 << 22;
 const LAYER_ALPHA_ENABLE: u32 = 1 << 7;
 const LAYER_ALPHA_FULL: u32 = 0xff << 8;
+const LAYER_FONT_ENABLE: u32 = 1 << 30;
+const LAYER_AA_FONT_8_BIT: u32 = 3 << 28;
 const DEFAULT_WRITE_BURST: u32 = 0x0040_0000;
 const POLL_LIMIT: usize = 100_000;
 
@@ -52,6 +55,13 @@ pub enum BlitFormat {
     RgbBytes,
     Argb8888,
     PremultipliedArgb8888,
+    AlphaMask8 { foreground: u32 },
+}
+
+#[derive(Clone, Copy)]
+pub struct BlitSurface {
+    pub address: u32,
+    pub pitch_bytes: u16,
 }
 
 pub struct G2d {
@@ -157,19 +167,18 @@ impl G2d {
         self.start_and_wait()
     }
 
-    /// Copy an RGB565 source or blend a straight ARGB8888 source over RGB565.
+    /// Copy an opaque source or blend an ARGB source over RGB565.
     ///
     /// # Safety
-    /// Both buffers must be disjoint, uncached PSRAM buffers of the given
-    /// dimensions, with tightly packed rows. The caller must exclusively own
-    /// the destination and G2D until completion.
+    /// Every supplied surface must cover the requested rectangle in uncached
+    /// PSRAM. The destination must be disjoint from both input surfaces.
+    /// The caller must exclusively own the destination and G2D until completion.
     pub unsafe fn blit_rgb565(
         &mut self,
-        source: u32,
-        destination: u32,
-        background_address: u32,
-        width: u16,
-        height: u16,
+        source: BlitSurface,
+        destination: BlitSurface,
+        background_surface: Option<BlitSurface>,
+        [width, height]: [u16; 2],
         format: BlitFormat,
         foreground_on_layer0: bool,
     ) -> bool {
@@ -178,33 +187,42 @@ impl G2d {
             BlitFormat::RgbBytes => (BGR888, 3, 0),
             BlitFormat::Argb8888 => (ARGB8888, 4, ENABLE_LAYER0),
             BlitFormat::PremultipliedArgb8888 => (PARGB8888, 4, ENABLE_LAYER0),
+            BlitFormat::AlphaMask8 { .. } => (
+                ARGB8888 | LAYER_FONT_ENABLE | LAYER_AA_FONT_8_BIT,
+                1,
+                ENABLE_LAYER0,
+            ),
         };
-        let pixels = u32::from(width) * u32::from(height);
-        let in_psram = |address: u32, length: u32| {
-            address & 3 == 0
-                && address >= 0x0010_0000
-                && address.saturating_add(length) <= 0x0070_0000
+        let in_psram = |surface: BlitSurface, bytes_per_pixel: u32, alignment: u32| {
+            let pitch = u32::from(surface.pitch_bytes);
+            let row = u32::from(width) * bytes_per_pixel;
+            let length = u32::from(height.saturating_sub(1)) * pitch + row;
+            surface.address.is_multiple_of(alignment)
+                && surface.address >= 0x0010_0000
+                && pitch >= row
+                && pitch <= 0x2000
+                && pitch.is_multiple_of(alignment)
+                && surface.address.saturating_add(length) <= 0x0070_0000
         };
         if !self.enabled
             || width == 0
             || height == 0
             || width > 2048
             || height > 2048
-            || !in_psram(source, pixels * source_bpp)
-            || !in_psram(destination, pixels * 2)
-            || (background != 0 && !in_psram(background_address, pixels * 2))
+            || !in_psram(source, source_bpp, 4)
+            || !in_psram(destination, 2, 2)
+            || (background != 0 && !background_surface.is_some_and(|s| in_psram(s, 2, 2)))
         {
             return false;
         }
 
         let size = u32::from(width) << 16 | u32::from(height);
-        let dst_pitch = width * 2;
         Self::reset();
         write32(MODE_CTRL, 0);
         write32(ROI_CON, 0);
         write32(DI_CON, 0);
-        write32(W2M_ADDR, destination);
-        write32(W2M_PITCH, u32::from(dst_pitch));
+        write32(W2M_ADDR, destination.address);
+        write32(W2M_PITCH, u32::from(destination.pitch_bytes));
         write32(W2M_OFFSET, 0);
         write32(ROI_OFFSET, 0);
         write32(ROI_SIZE, size);
@@ -215,8 +233,10 @@ impl G2d {
         };
         let back = (L1_CON - L0_CON) - foreground;
         write32(L0_CON + back, RGB565);
-        write32(L0_ADDR + back, background_address);
-        write16(L0_PITCH + back, dst_pitch);
+        if let Some(surface) = background_surface {
+            write32(L0_ADDR + back, surface.address);
+            write16(L0_PITCH + back, surface.pitch_bytes);
+        }
         write32(L0_OFFSET + back, 0);
         write32(L0_SIZE + back, size);
         let alpha = if background == 0 {
@@ -225,10 +245,13 @@ impl G2d {
             LAYER_ALPHA_ENABLE | LAYER_ALPHA_FULL
         };
         write32(L0_CON + foreground, source_format | alpha);
-        write32(L0_ADDR + foreground, source);
-        write16(L0_PITCH + foreground, width * source_bpp as u16);
+        write32(L0_ADDR + foreground, source.address);
+        write16(L0_PITCH + foreground, source.pitch_bytes);
         write32(L0_OFFSET + foreground, 0);
         write32(L0_SIZE + foreground, size);
+        if let BlitFormat::AlphaMask8 { foreground: color } = format {
+            write32(L0_FONT_FOREGROUND_COLOR + foreground, color);
+        }
         write32(ROI_BGCLR, 0);
         let mode = if background == 0 {
             DISABLE_BG
