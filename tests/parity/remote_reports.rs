@@ -8,30 +8,34 @@ pub mod hid;
 pub mod peer;
 
 #[test]
-fn remote_assist_is_bounded_and_does_not_navigate() {
+fn remote_buttons_navigate_and_follow_normal_assist_limits() {
     use crate::motor::mode::MotorProtocol;
     use crate::ui::model::{Actions, Page, UiModel, View};
     let mut model = UiModel::new(Default::default());
     model.navigation.view = View::Menu;
-    model.enter(Page::Bluetooth);
+    model.enter(Page::Root);
     model.navigation.selected = 2;
     model.motor_protocol = MotorProtocol::BafangUart;
     model.preferences.settings.levels = 3;
+    assert!(model.step_remote(true, 0).contains(Actions::REDRAW));
+    assert_eq!(model.navigation.selected, 1);
+    assert!(model.step_remote(false, 0).contains(Actions::REDRAW));
+    assert_eq!(model.navigation.selected, 2);
+    assert_eq!(model.assist, 0);
+    model.navigation.view = View::Dashboard;
     for _ in 0..10 {
-        model.remote_assist(true);
+        model.step_remote(true, 0);
     }
     assert_eq!(model.assist, 3);
-    assert_eq!(model.navigation.page, Page::Bluetooth);
-    assert_eq!(model.navigation.selected, 2);
     for _ in 0..10 {
-        model.remote_assist(false);
+        model.step_remote(false, 0);
     }
     assert_eq!(model.assist, 0);
     model.motor_protocol = MotorProtocol::BbsFw;
-    assert!(model.remote_assist(false).contains(Actions::ASSIST_INTENT));
+    assert!(model.step_remote(false, 0).contains(Actions::ASSIST_INTENT));
     model.motor_protocol = MotorProtocol::TongshengUart;
     for _ in 0..10 {
-        model.remote_assist(true);
+        model.step_remote(true, 0);
     }
     assert_eq!(model.assist, 5);
 }

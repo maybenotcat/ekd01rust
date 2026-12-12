@@ -387,6 +387,13 @@ impl Inner {
             handle,
             peer_identity,
         } = *cmd;
+        #[cfg(feature = "legacy-pairing")]
+        if command == Command::SecurityRequest && Self::legacy_just_works(storage) {
+            if self.is_idle() && storage.security_level == SecurityLevel::NoEncryption {
+                return self.initiate(bonds, events, connections, storage, false);
+            }
+            return Ok(());
+        }
         if self.is_idle() && command == Command::SecurityRequest {
             self.pairing_sm = Some(Pairing::new_central(
                 self.connection_local_address(storage)?,
@@ -638,6 +645,13 @@ impl Inner {
                 user_initiated,
             )?);
         } else {
+            #[cfg(feature = "legacy-pairing")]
+            if Self::legacy_just_works(storage) {
+                self.pairing_sm = Some(Pairing::initiate_legacy_just_works(
+                    local_address, peer_address, &mut ops,
+                )?);
+                return Ok(());
+            }
             self.pairing_sm = Some(Pairing::initiate_central(
                 local_address,
                 peer_address,

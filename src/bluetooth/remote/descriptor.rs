@@ -194,8 +194,26 @@ impl ReportPlan {
         self.length += 1;
         Some(())
     }
+    pub fn byte_len(&self) -> usize {
+        (self.bits as usize).div_ceil(8)
+    }
+
+    pub fn update_shutter(&mut self, report_id: u8, data: &[u8]) -> Option<AssistStep> {
+        // This AB Shutter3 variant sends a fixed eight-byte bitmap on report 1,
+        // although that report is declared as two bytes in its report map.
+        if report_id == 1 && self.byte_len() == 2 && data.len() == 8 {
+            return match data {
+                [0x40, 0, 0, 0, 0, 0, 0, 0] => self.transition(Some(AssistStep::Up)),
+                [0x80, 0, 0, 0, 0, 0, 0, 0] => self.transition(Some(AssistStep::Down)),
+                [0, 0, 0, 0, 0, 0, 0, 0] => self.transition(None),
+                _ => None,
+            };
+        }
+        self.update(data)
+    }
+
     pub fn update(&mut self, data: &[u8]) -> Option<AssistStep> {
-        if data.len() != (self.bits as usize).div_ceil(8) {
+        if data.len() != self.byte_len() {
             return None;
         }
         let mut next = None;
@@ -219,6 +237,10 @@ impl ReportPlan {
                 }
             }
         }
+        self.transition(next)
+    }
+
+    fn transition(&mut self, next: Option<AssistStep>) -> Option<AssistStep> {
         let event = (next != self.down).then_some(next).flatten();
         self.down = next;
         event
@@ -236,6 +258,32 @@ fn step(page: u16, usage: u16) -> Option<AssistStep> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shutter_bitmap_has_distinct_buttons_and_zero_is_release() {
+        let map = [
+            0x05, 0x0c, 0x85, 1, 0x75, 1, 0x95, 6, 0x81, 1, 0x09, 0xe9, 0x09, 0xea, 0x95, 2, 0x81,
+            2, 0x75, 8, 0x95, 1, 0x81, 1,
+        ];
+        let mut plan = ReportPlan::from_map(&map, 1).unwrap();
+        assert_eq!(plan.byte_len(), 2);
+        assert_eq!(
+            plan.update_shutter(1, &[0x40, 0, 0, 0, 0, 0, 0, 0]),
+            Some(AssistStep::Up)
+        );
+        assert_eq!(plan.update_shutter(1, &[0x40, 0, 0, 0, 0, 0, 0, 0]), None);
+        assert_eq!(plan.update_shutter(1, &[0; 8]), None);
+        assert_eq!(
+            plan.update_shutter(1, &[0x40, 0, 0, 0, 0, 0, 0, 0]),
+            Some(AssistStep::Up)
+        );
+        assert_eq!(plan.update_shutter(1, &[0; 8]), None);
+        assert_eq!(plan.update_shutter(1, &[0x80, 0, 0, 0, 0, 0, 0, 1]), None);
+        assert_eq!(
+            plan.update_shutter(1, &[0x80, 0, 0, 0, 0, 0, 0, 0]),
+            Some(AssistStep::Down)
+        );
+    }
+
     #[test]
     fn keyboard_modifiers_padding_report_ids_and_release_edges_are_respected() {
         let map = [

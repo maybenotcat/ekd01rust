@@ -235,6 +235,38 @@ impl Pairing {
         })
     }
 
+    #[cfg(feature = "legacy-pairing")]
+    pub(crate) fn initiate_legacy_just_works<P: PacketPool, OPS: PairingOps<P>>(
+        local_address: Address,
+        peer_address: Address,
+        ops: &mut OPS,
+    ) -> Result<Self, Error> {
+        use crate::codec::Encode;
+        use crate::security_manager::types::AuthReq;
+
+        let mut pairing_data = PairingData::new(
+            local_address,
+            peer_address,
+            IoCapabilities::NoInputNoOutput,
+            crate::security_manager::constants::TIMEOUT,
+        );
+        pairing_data.local_features.security_properties = AuthReq::new_legacy(BondingFlag::NoBonding);
+        // Match NimBLE's legacy request for shutter remotes. The bonding bit
+        // remains clear, so these advertised capabilities do not store a bond.
+        pairing_data.local_features.initiator_key_distribution.set_encryption_key();
+        pairing_data.local_features.responder_key_distribution.set_encryption_key();
+        let mut preq = [0; 7];
+        preq[0] = u8::from(Command::PairingRequest);
+        pairing_data.local_features.encode(&mut preq[1..]).map_err(|_| Error::InvalidValue)?;
+        let mut packet = util::prepare_packet::<P>(Command::PairingRequest)?;
+        packet.payload_mut().copy_from_slice(&preq[1..]);
+        ops.try_send_packet(packet)?;
+        Ok(Pairing {
+            pairing_data,
+            state: State::LegacyCentral(legacy_central::Pairing::waiting_for_response(preq)),
+        })
+    }
+
     pub(crate) fn new_peripheral(local_address: Address, peer_address: Address, local_io: IoCapabilities) -> Pairing {
         Pairing {
             pairing_data: PairingData::new(
@@ -297,7 +329,7 @@ impl Pairing {
                 pairing_data.local_features.encode(&mut preq[1..]).unwrap();
                 Ok(Pairing {
                     pairing_data,
-                    state: State::LegacyCentral(legacy_central::Pairing::from_lesc_switch(preq)),
+                    state: State::LegacyCentral(legacy_central::Pairing::waiting_for_response(preq)),
                 })
             }
             _ => Err(Error::InvalidState),

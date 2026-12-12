@@ -111,15 +111,33 @@ impl Transport for HciTransport {
             let handle_flags = u16::from_le_bytes([raw[0], raw[1]]);
             let l2cap_bytes = u16::from_le_bytes([raw[4], raw[5]]) as usize;
             let channel = u16::from_le_bytes([raw[6], raw[7]]);
+            if (handle_flags >> 12) & 3 != 1 && channel == 4 && matches!(raw[8], 0x1b | 0x1d | 0x23)
+            {
+                super::remote::trace_att_report(handle_flags & 0x0fff, raw[8], l2cap_bytes as u16);
+            }
             if (handle_flags >> 12) & 3 != 1 && channel == 6 {
-                if raw[8] == 1 && l2cap_bytes == 7 && length >= 11 {
+                if matches!(raw[8], 1 | 2) && l2cap_bytes == 7 && length >= 11 {
+                    if raw[8] == 2 {
+                        crate::soc::DebugUart::log("[BLE] SMP_PEER_PAIRING_RESPONSE\n");
+                    }
                     crate::soc::DebugUart::hex("[BLE] SMP_PEER_IO", raw[9] as u32);
                     crate::soc::DebugUart::hex("[BLE] SMP_PEER_AUTH", raw[11] as u32);
                     crate::soc::DebugUart::hex("[BLE] SMP_PEER_KEY_BYTES", raw[12] as u32);
                 } else if raw[8] == 5 && l2cap_bytes == 2 && length >= 6 {
                     crate::soc::DebugUart::hex("[BLE] SMP_PEER_FAILURE", raw[9] as u32);
+                } else if matches!(raw[8], 3 | 4 | 6..=11) {
+                    crate::soc::DebugUart::hex("[BLE] SMP_PEER_OPCODE", raw[8] as u32);
                 }
             }
+        }
+        if header == 2 && length >= 4 && raw[0] == 0x0f && raw[4..6] == [0x19, 0x20] {
+            crate::soc::DebugUart::hex("[BLE] HCI_START_ENCRYPTION_STATUS", raw[2] as u32);
+        }
+        if header == 2 && length >= 4 && raw[0] == 0x08 {
+            crate::soc::DebugUart::hex(
+                "[BLE] HCI_ENCRYPTION_CHANGE_STATUS_ENABLED",
+                (u32::from(raw[2]) << 8) | u32::from(raw[5]),
+            );
         }
         if header == 2 && raw[0] == 0x0e && length >= 4 {
             crate::soc::DebugUart::hex(
@@ -192,6 +210,19 @@ impl Transport for HciTransport {
                 .send(&bytes[..length])
                 .await
                 .map_err(TransportError::from);
+        }
+        if P::KIND as u8 == PacketKind::AclData as u8 && packet.size() == 15 {
+            let mut bytes = [0; 15];
+            packet.write_hci(PacketWriter {
+                bytes: &mut bytes,
+                offset: 0,
+            })?;
+            if (bytes[1] >> 4) & 3 != 1 && bytes[4..9] == [7, 0, 6, 0, 1] {
+                let features = u32::from_be_bytes([bytes[9], bytes[10], bytes[11], bytes[12]]);
+                let keys = u16::from_be_bytes([bytes[13], bytes[14]]);
+                crate::soc::DebugUart::hex("[BLE] SMP_LOCAL_IO_OOB_AUTH_KEY_BYTES", features);
+                crate::soc::DebugUart::hex("[BLE] SMP_LOCAL_KEY_DISTRIBUTION", u32::from(keys));
+            }
         }
         self.io.send(&[P::KIND as u8]).await?;
         packet.write_hci_async(Writer(&self.io)).await

@@ -91,9 +91,8 @@ impl Pairing {
         *self = Self::Error(Error::Timeout);
     }
 
-    /// Create a legacy central state machine from an already-sent PairingRequest.
-    /// The LESC central already sent the PairingRequest before discovering the peer doesn't support SC.
-    pub(crate) fn from_lesc_switch(preq: [u8; 7]) -> Self {
+    /// Retain the exact outgoing Pairing Request for the confirm calculation.
+    pub(crate) fn waiting_for_response(preq: [u8; 7]) -> Self {
         Self::WaitingPairingResponse { preq }
     }
 
@@ -158,6 +157,19 @@ impl Pairing {
                 },
                 Input::Command(Command::PairingRandom, payload),
             ) => Self::handle_pairing_random(payload, ops, pairing_data, &confirm_data, peer_confirm),
+            // Some peripherals advertise bonding and send keys even after an
+            // unbonded request. Keep the temporary link and discard those keys.
+            (
+                current @ (Self::WaitingLinkEncrypted | Self::Success),
+                Input::Command(
+                    Command::EncryptionInformation
+                    | Command::CentralIdentification
+                    | Command::IdentityInformation
+                    | Command::IdentityAddressInformation
+                    | Command::SigningInformation,
+                    _,
+                ),
+            ) if !pairing_data.want_bonding() => Ok(current),
             (Self::ReceivingKeys { phase: 0, .. }, Input::Command(Command::EncryptionInformation, payload)) => {
                 Self::handle_encryption_information(payload)
             }

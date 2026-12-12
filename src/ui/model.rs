@@ -358,26 +358,17 @@ impl UiModel {
         }
     }
     /// Remote keys change assist even while a menu is visible; never navigate it.
-    pub fn remote_assist(&mut self, up: bool) -> Actions {
-        let maximum = if self.motor_protocol == crate::motor::mode::MotorProtocol::TongshengUart {
-            5
-        } else {
-            self.preferences.settings.levels
-        };
-        let before = self.assist;
-        self.assist = if up {
-            self.assist.saturating_add(1).min(maximum)
-        } else {
-            self.assist.saturating_sub(1)
-        };
-        let mut actions = Actions::empty();
-        if self.assist != before {
-            actions |= Actions::CONTROLS | Actions::REDRAW;
-        }
-        if self.motor_protocol == crate::motor::mode::MotorProtocol::BbsFw {
-            actions |= Actions::ASSIST_INTENT | Actions::CONTROLS;
-        }
-        actions
+    pub fn step_remote(&mut self, plus: bool, now: u32) -> Actions {
+        let button = if plus { 1 } else { 2 };
+        self.step(
+            ButtonEvents {
+                short: button,
+                released: button,
+                queued_tick: now,
+                ..ButtonEvents::default()
+            },
+            now,
+        )
     }
     fn draft_mut(&mut self) -> &mut Draft {
         if self.navigation.page == Page::Start {

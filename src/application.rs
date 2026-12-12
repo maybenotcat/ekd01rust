@@ -552,19 +552,16 @@ impl Application {
                 if self.power.state == PowerState::Running
                     && BluetoothControl::enabled()
                     && !crate::bluetooth::rpc::bulk()
+                    && !crate::bluetooth::pairing::PairingControl::enabled(now)
                 {
                     self.last_activity = now;
-                    DebugUart::log(
-                        if matches!(step, crate::bluetooth::remote::hid::AssistStep::Up) {
-                            "[REMOTE] ASSIST_UP\n"
-                        } else {
-                            "[REMOTE] ASSIST_DOWN\n"
-                        },
-                    );
-                    let action = self.model.remote_assist(matches!(
-                        step,
-                        crate::bluetooth::remote::hid::AssistStep::Up
-                    ));
+                    let plus = matches!(step, crate::bluetooth::remote::hid::AssistStep::Up);
+                    DebugUart::log(if plus {
+                        "[REMOTE] KEY_PLUS\n"
+                    } else {
+                        "[REMOTE] KEY_MINUS\n"
+                    });
+                    let action = self.model.step_remote(plus, now);
                     actions |= action;
                     self.actions(action, now);
                 }
