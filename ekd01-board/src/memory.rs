@@ -70,7 +70,7 @@ impl<P: mt2502_hal::environment::Trace> Memory<P> {
         });
         mt2502_hal::watchdog::Watchdog::feed();
         P::hex("[CACHE] CON", mt2502_hal::cache::control() as u32);
-        P::log("[CACHE] XIP_32K_4WAY; uncached physical PSRAM\n");
+        P::log("[CACHE] XIP_32K_4WAY\n");
     }
 }
 

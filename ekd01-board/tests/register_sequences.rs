@@ -3,6 +3,33 @@ use mt2502_hal::{registers::*, testing as io};
 use mt2502_register_reference as reference;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+#[test]
+fn cached_heap_keeps_xip_and_excludes_dma_pages() {
+    use mt2502_hal::{cache::map_psram_heap, mmio::read32};
+    io::reset();
+    io::value(32, CACHE_REGION_EN, 1);
+    io::value(32, 0xf022_0000, 0x1357_9bdf);
+    io::value(32, 0xf061_fffc, 0x2468_ace0);
+    let base = unsafe { map_psram_heap(0x220000, 0x620000) };
+    assert_eq!(base, Some(0xf022_0000));
+    assert_eq!(read32(NCREMAP_HI0), 0xf000_001d);
+    assert_eq!(read32(MPU_PROT(1)), 0xf022_0140);
+    assert_eq!(read32(MPU_CACHE(1)), 0xf062_0000);
+    assert_eq!(read32(CACHE_REGION_EN), 3);
+}
+
+#[test]
+fn bad_alias_readback_restores_xip_only() {
+    use mt2502_hal::{cache::map_psram_heap, mmio::read32};
+    io::reset();
+    io::value(32, CACHE_REGION_EN, 1);
+    io::reads(32, 0xf022_0000, [0x1357_9bdf, 0]);
+    io::value(32, 0xf061_fffc, 0x2468_ace0);
+    assert_eq!(unsafe { map_psram_heap(0x220000, 0x620000) }, None);
+    assert_eq!(read32(CACHE_REGION_EN), 1);
+    assert_eq!(io::scripted_reads_remaining(), 0);
+}
+
 struct Env;
 impl mt2502_hal::environment::Trace for Env {
     fn log(_: &str) {}

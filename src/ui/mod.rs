@@ -2,12 +2,8 @@ use crate::soc::{
     display::{Display, DisplayError, HEIGHT, WIDTH},
     time::Timer,
 };
-use alloc::{
-    alloc::{alloc_zeroed, handle_alloc_error},
-    boxed::Box,
-    rc::Rc,
-};
-use core::alloc::Layout;
+use crate::soc::memory::DmaAllocator;
+use alloc::{boxed::Box, rc::Rc};
 use core::time::Duration;
 use slint::{
     ComponentHandle, PhysicalSize,
@@ -49,23 +45,19 @@ struct Framebuffer {
     pixels: [Rgb565Pixel; WIDTH * HEIGHT],
 }
 impl Framebuffer {
-    fn allocate() -> Box<Self> {
+    fn allocate() -> Box<Self, DmaAllocator> {
         // The LCD requires 32-byte alignment; Vec<Rgb565Pixel> only promises two.
         // Allocate directly on the heap to avoid a 150 KiB stack temporary.
-        let layout = Layout::new::<Self>();
-        let pointer = unsafe { alloc_zeroed(layout) }.cast::<Self>();
-        if pointer.is_null() {
-            handle_alloc_error(layout);
-        }
+        let buffer = Box::<Self, _>::new_zeroed_in(DmaAllocator);
         // In the pinned renderer Rgb565Pixel is a transparent u16; zero is black.
-        unsafe { Box::from_raw(pointer) }
+        unsafe { buffer.assume_init() }
     }
 }
 
 pub struct UserInterface {
     pub component: Dashboard,
     window: Rc<MinimalSoftwareWindow>,
-    framebuffer: Box<Framebuffer>,
+    framebuffer: Box<Framebuffer, DmaAllocator>,
     g2d: mt2502_hal::g2d::G2d,
     g2d_textures: g2d_texture::TextureBlitter,
     display: Display,

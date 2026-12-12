@@ -1,4 +1,4 @@
-//! XIP cache programming. Caller supplies executable range and SRAM execution.
+//! Shared XIP and PSRAM cache programming.
 use crate::{mmio::*, registers::*};
 /// # Safety
 /// Execute from SRAM after installing this routine; no concurrent CPU/DMA user
@@ -26,6 +26,48 @@ pub unsafe fn configure_xip(start: u32, end: u32) {
         ((control & !EKD_CACHE_RECONFIGURE_MASK) | EKD_CACHE_32K_4WAY_CONTROL) as u16,
     );
     let _ = read16(CACHE_CON);
+}
+
+/// Install the MT2502 8 MiB PSRAM alias and cache only the CPU heap on channel 1.
+/// # Safety
+/// Call once after XIP setup, with exclusive access to remap channel 0 and
+/// unused physical heap pages. Use only the returned alias for future access.
+#[unsafe(link_section = ".ramfunc")]
+#[inline(never)]
+pub unsafe fn map_psram_heap(start: u32, end: u32) -> Option<u32> {
+    const ALIAS: u32 = 0xf000_0000;
+    // SDK SetupRemap: index 17 for 64 MiB, decreasing by one per halving.
+    const REMAP_8_MIB: u32 = (14 << 1) | 1;
+    if start >= end || end > 0x0080_0000 || (start | end) & 0xfff != 0 {
+        return None;
+    }
+    write32(NCREMAP_LO0, 0);
+    write32(NCREMAP_HI0, ALIAS | REMAP_8_MIB);
+    if read32(NCREMAP_HI0) != ALIAS | REMAP_8_MIB || read32(NCREMAP_LO0) != 0 {
+        return None;
+    }
+    // Confirm both ends of the alias before enabling caching. No allocator
+    // metadata exists yet, and neither address has been used through the alias.
+    write32(start, 0x1357_9bdf);
+    write32(end - 4, 0x2468_ace0);
+    if read32(ALIAS | start) != 0x1357_9bdf || read32(ALIAS | (end - 4)) != 0x2468_ace0 {
+        return None;
+    }
+    let region = ALIAS | start | MPU_CACHEABLE | MPU_PRIV_RW_USER_RO;
+    write32(MPU_PROT(1), region);
+    write32(MPU_CACHE(1), ALIAS | end);
+    let enabled = read32(CACHE_REGION_EN);
+    write32(CACHE_REGION_EN, enabled | 2);
+    if read32(CACHE_REGION_EN) != (enabled | 2)
+        || read32(MPU_PROT(1)) != region
+        || read32(MPU_CACHE(1)) != (ALIAS | end)
+        || read32(ALIAS | start) != 0x1357_9bdf
+        || read32(ALIAS | (end - 4)) != 0x2468_ace0
+    {
+        write32(CACHE_REGION_EN, enabled);
+        return None;
+    }
+    Some(ALIAS | start)
 }
 
 pub fn control() -> u16 {

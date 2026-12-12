@@ -55,6 +55,10 @@ pub const CACHE_OP: u32 = (L1_CACHE_base + 0x04);
 pub const CACHE_HCNT0L: u32 = (L1_CACHE_base + 0x08);
 pub const CACHE_CCNT1U: u32 = (L1_CACHE_base + 0x24);
 pub const CACHE_REGION_EN: u32 = (L1_CACHE_base + 0x2c);
+pub const NCREMAP_HI0: u32 = L1_CACHE_base + 0x1000;
+pub const NCREMAP_LO0: u32 = NCREMAP_HI0 + 4;
+pub const MPU_CACHEABLE: u32 = 0x100;
+pub const MPU_PRIV_RW_USER_RO: u32 = 0x40;
 pub const fn MPU_PROT(channel: u32) -> u32 {
     (MPU_base + (channel) * 4)
 }

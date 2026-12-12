@@ -1,16 +1,18 @@
 use super::{HEIGHT, WIDTH};
 use alloc::vec::Vec;
+use crate::soc::memory::DmaAllocator;
 use i_slint_renderer_software::{
     DrawTextureArgs, PhysicalRegion, RenderingRotation, Rgb565Pixel, TexturePixelFormat,
 };
 use mt2502_hal::g2d::{BlitFormat, BlitSurface, G2d};
 
 const MIN_BLIT_PIXELS: usize = 4096;
+type DmaBuffer = Vec<u32, DmaAllocator>;
 
 pub(super) struct TextureBlitter {
-    source: Vec<u32>,
-    output: Vec<u32>,
-    background: Vec<u32>,
+    source: DmaBuffer,
+    output: DmaBuffer,
+    background: DmaBuffer,
     copy_ok: bool,
     alpha_layer0: Option<bool>,
     premultiplied_layer0: Option<bool>,
@@ -23,9 +25,9 @@ pub(super) struct TextureBlitter {
 impl TextureBlitter {
     pub fn probe(engine: &mut G2d) -> Self {
         let mut this = Self {
-            source: Vec::new(),
-            output: Vec::new(),
-            background: Vec::new(),
+            source: Vec::new_in(DmaAllocator),
+            output: Vec::new_in(DmaAllocator),
+            background: Vec::new_in(DmaAllocator),
             copy_ok: false,
             alpha_layer0: None,
             premultiplied_layer0: None,
@@ -235,7 +237,7 @@ impl TextureBlitter {
         destination: BlitSurface,
         overlay: Option<(BlitSurface, bool)>,
     ) -> bool {
-        // Staging buffers live in the uncached PSRAM heap and are disjoint.
+        // All three buffers use the physical DMA heap and are disjoint.
         unsafe {
             engine.blit_rgb565(
                 surface(self.source.as_ptr() as u32, source_pitch),

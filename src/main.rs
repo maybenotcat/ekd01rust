@@ -1,5 +1,6 @@
 #![no_std]
 #![no_main]
+#![feature(allocator_api)]
 
 extern crate alloc;
 
@@ -74,11 +75,8 @@ pub extern "C" fn firmware_main(magic: u32, inverse: u32, version: u32, trial: u
     if !soc::memory::Memory::probe_heap() {
         panic!("PSRAM heap probe failed");
     }
-    let (start, size) = soc::memory::Memory::heap_range();
-    unsafe {
-        HEAP.init(start, size);
-    }
-    soc::memory::Memory::initialize_cache();
+    // Both heaps are still unused and interrupts are disabled at entry.
+    unsafe { soc::memory::Memory::initialize_heaps(&HEAP) };
     soc::time::Timer::initialize_interrupts();
     executors::initialize();
     soc::time::Timer::enable_irq();
