@@ -34,7 +34,7 @@ export component StandardDashboard inherits Rectangle {
     // Battery and voltage occupy their own column, independent of speed.
     Rectangle { x: 35px; y: 11px; width: 20px; height: 7px; background: white; border-radius: 2px; }
     Rectangle { x: 20px; y: 17px; width: 50px; height: 126px; background: black; border-width: 2px; border-color: white; border-radius: 8px;
-        Rectangle { x: 5px; y: 5px; width: 40px; height: 116px; background: black; clip: true;
+        Rectangle { x: 5px; y: 5px; width: 40px; height: 116px; clip: true;
             Rectangle { y: parent.height - self.height; width: parent.width; height: parent.height * root.battery / 100;
                 background: @linear-gradient(0deg, #ff303c 0%, #ffe12d 45%, #24df79 100%);
             }
