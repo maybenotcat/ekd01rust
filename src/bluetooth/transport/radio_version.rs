@@ -77,9 +77,7 @@ impl HciTransport {
         DebugUart::hex("[BT] RADIO_ROM_REGISTER", u32::from_le_bytes(rom));
         if !version::supported_rom(hardware, rom) {
             diagnostics::warn_revision();
-            diagnostics::fail("Unsupported ROM");
-            DebugUart::log("[BT] RADIO_VERSION_UNSUPPORTED_ROM\n");
-            return Err(TransportError::packet());
+            DebugUart::log("[BT] WARNING: untested radio revision; checking SRAM layout\n");
         }
         let first = self
             .version_command::<4>(version::READ_WORD, &version::VERSION_BLOCK.to_le_bytes())

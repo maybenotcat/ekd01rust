@@ -160,8 +160,9 @@ impl BluetoothController {
         if hardware != super::radio_version::KNOWN_HW {
             diagnostics::warn_revision();
             DebugUart::log("[BT] WARNING: untested HW ID\n");
-            diagnostics::fail("Unsupported HW");
-            return Err(ControllerError::Hardware(hardware));
+            if matches!(patch, ControllerPatch::RomReader) {
+                return Err(ControllerError::Hardware(hardware));
+            }
         }
         if self.command(0xfcd1, &[4, 0, 0, 3], &mut reply).await? < 1 {
             return Err(ControllerError::Response);
@@ -176,13 +177,13 @@ impl BluetoothController {
             }
         }
         diagnostics::stage("Patch");
-        if reply[0] == super::radio_version::KNOWN_ROM {
-            diagnostics::update(|d| {
-                d.patch = Patch::Transfer {
-                    acknowledged: 0,
-                    total: patch.len(),
-                };
-            });
+        diagnostics::update(|d| {
+            d.patch = Patch::Transfer {
+                acknowledged: 0,
+                total: patch.len(),
+            };
+        });
+        {
             let mut offset = 0;
             while offset < patch.len() {
                 let length = (patch.len() - offset).min(240);
