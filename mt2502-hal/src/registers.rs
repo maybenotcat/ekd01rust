@@ -159,7 +159,13 @@ pub const LCD_START_REG: u32 = (LCD_base + 0x00c);
 pub const LCD_SIF_PIX_CON_REG: u32 = (LCD_base + 0x018);
 pub const LCD_SIF0_TIMING_REG: u32 = (LCD_base + 0x01c);
 pub const LCD_SIF_CON_REG: u32 = (LCD_base + 0x028);
+pub const LCD_SYNC_LCM_SIZE_REG: u32 = LCD_base + 0x048;
+pub const LCD_SYNC_CNT_REG: u32 = LCD_base + 0x04c;
+pub const TE_HSYNC_WIDTH_MASK: u32 = 0x03ff;
+pub const TE_HS_CNT_MASK: u32 = 0x0fff;
 pub const LCD_TECON_REG: u32 = (LCD_base + 0x050);
+pub const LCD_TE_ENABLE_BIT: u32 = 0x0001;
+pub const LCD_TE_SW_TE_BIT: u32 = 0x8000;
 pub const LCD_GMCCON_REG: u32 = (LCD_base + 0x054);
 pub const LCD_ROI_CTRL_REG: u32 = (LCD_base + 0x080);
 pub const LCD_ROI_OFFSET_REG: u32 = (LCD_base + 0x084);
@@ -178,6 +184,7 @@ pub const LCD_LAYER0_MEM_PITCH_REG: u32 = (LCD_base + 0x0cc);
 pub const LCD_SERIAL_CTRL0_REG: u32 = (LCD_base + 0xf80);
 pub const LCD_SERIAL_DATA0_REG: u32 = (LCD_base + 0xf90);
 pub const LCD_STATUS_RUN_BIT: u32 = 0x01;
+pub const LCD_STATUS_TE_PEND_BIT: u32 = 0x10;
 pub const LCD_STATUS_BUSY_BIT: u32 = 0x20;
 pub const LCD_START_BIT: u32 = 0x8000;
 pub const LCD_INT_ENABLE_COMPLETE_BIT: u32 = 0x01;
@@ -186,6 +193,7 @@ pub const LCD_ROI_CTRL_LAYER_MASK: u32 = 0xf0000000;
 pub const LCD_GMC_THROTTLE_BURST_MASK: u32 = 0x07;
 pub const LCD_SERIAL_CONFIG_SIF0_SIZE_MASK: u32 = 0x07;
 pub const LCD_LAYER_CTRL_FORMAT_OFFSET: u32 = 20;
+pub const LCD_LAYER_CTRL_ROTATE_OFFSET: u32 = 11;
 pub const fn LCD_LAYER_ENABLE_BIT(n: u32) -> u32 {
     (1 << (31 - (n)))
 }

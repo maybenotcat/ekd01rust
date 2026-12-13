@@ -80,7 +80,7 @@ fn main() {
         if scene == "menu" {
             dashboard.set_view(Screen::Menu);
             dashboard.set_menu_page(MenuPage::Display);
-            dashboard.set_menu_selected(2);
+            dashboard.invoke_select_menu_item(2);
             dashboard.set_menu_items(
                 std::rc::Rc::new(slint::VecModel::from(vec![
                     MenuEntry {
@@ -189,7 +189,7 @@ fn check_settings_paging(
     assert!(pixels == first_page);
 
     // Selection is absolute across the full model, not relative to five rows.
-    dashboard.set_menu_selected(7);
+    dashboard.invoke_select_menu_item(7);
     assert!(window.draw_if_needed(|renderer| {
         renderer.render(pixels, 320);
     }));
@@ -222,7 +222,7 @@ fn check_settings_paging(
 
     // Returning to page one restores every pixel, including the selection.
     dashboard.set_russian(false);
-    dashboard.set_menu_selected(2);
+    dashboard.invoke_select_menu_item(2);
     assert!(window.draw_if_needed(|renderer| {
         renderer.render(pixels, 320);
     }));

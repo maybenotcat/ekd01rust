@@ -803,7 +803,7 @@ impl UserInterface {
             View::Ride => Self::update_model(&self.statistics, p.ride_rows()),
             View::Menu => {
                 c.set_menu_page(model.navigation.page.into());
-                c.set_menu_selected(model.navigation.selected as i32);
+                c.invoke_select_menu_item(model.navigation.selected as i32);
                 Self::update_model(&self.menu_items, p.menu_entries());
             }
             View::Information => {

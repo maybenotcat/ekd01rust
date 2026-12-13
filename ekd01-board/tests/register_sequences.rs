@@ -678,10 +678,101 @@ fn fingerprint(trace: &[io::Run], succeeded: bool) -> String {
         trace.iter().map(|r| r.count).sum::<usize>()
     )
 }
+fn apply_panel_scan_changes(case: Case, expected: &mut Vec<io::Run>) {
+    // The frozen driver predates LPTE and rotated DMA. Account for the new
+    // panel window, pad setup and output geometry without changing the oracle.
+    if matches!(
+        case,
+        Case::Dma { .. }
+            | Case::Panel {
+                id: 0x00855200 | 0x00890100 | 0x0081b300 | 0x01810000 | 0x77895200
+            }
+    ) {
+        let end = if matches!(case, Case::Dma { .. }) {
+            execute(Case::Panel { id: 0x77895200 }, true).0.len()
+        } else {
+            expected.len()
+        };
+        let mut serial = expected[..end]
+            .iter_mut()
+            .rev()
+            .filter(|r| r.access.address == LCD_SERIAL_DATA0_REG);
+        for value in [0x00, 0, 0, 0, 239, 0, 0, 1, 63].into_iter().rev() {
+            serial.next().unwrap().access.value = value;
+        }
+        if matches!(case, Case::Dma { mode: 0 | 2 | 6 }) {
+            let partial = matches!(case, Case::Dma { mode: 6 });
+            let bytes = if partial {
+                [0, 199, 0, 219, 0, 10, 0, 30]
+            } else {
+                [0, 0, 0, 239, 0, 0, 1, 63]
+            };
+            let mut data = bytes.into_iter();
+            for run in &mut expected[end..] {
+                if !run.access.write {
+                    continue;
+                }
+                match run.access.address {
+                    LCD_SERIAL_DATA0_REG => run.access.value = data.next().unwrap(),
+                    LCD_LAYER0_CTRL_REG if run.access.value != 0 => run.access.value |= 3 << 11,
+                    LCD_ROI_OFFSET_REG if partial => run.access.value = (1034 << 16) | 1223,
+                    LCD_ROI_SIZE_REG if !partial => run.access.value = (320 << 16) | 240,
+                    _ => (),
+                }
+            }
+            assert!(data.next().is_none());
+            let te = expected
+                .iter()
+                .position(|r| r.access.address == LCD_TECON_REG && r.access.write)
+                .unwrap();
+            expected[te].access.value = 1;
+            let delay = if partial { 41 } else { 12 };
+            let sync = [
+                (false, LCD_SYNC_LCM_SIZE_REG, 0),
+                (true, LCD_SYNC_LCM_SIZE_REG, 400),
+                (false, LCD_SYNC_CNT_REG, 0),
+                (true, LCD_SYNC_CNT_REG, delay),
+            ];
+            expected.splice(
+                te + 1..te + 1,
+                sync.map(|(write, address, value)| io::Run {
+                    access: io::Access {
+                        write,
+                        width: 32,
+                        address,
+                        value,
+                    },
+                    count: 1,
+                }),
+            );
+        }
+        let pad = [
+            (true, 0xa0020018, 1 << 18),
+            (true, 0xa0020118, 1 << 18),
+            (true, 0xa0020518, 1 << 18),
+            (true, 0xa0020a14, 1 << 18),
+            (false, 0xa0020c60, 0x11),
+            (true, 0xa0020c60, 0x111),
+        ];
+        expected.splice(
+            end..end,
+            pad.map(|(write, address, value)| io::Run {
+                access: io::Access {
+                    write,
+                    width: 32,
+                    address,
+                    value,
+                },
+                count: 1,
+            }),
+        );
+    }
+}
+
 #[test]
 fn captured_register_sequences_match_frozen_reference() {
     for &(name, case) in CASES {
-        let (expected, expected_success) = execute(case, true);
+        let (mut expected, expected_success) = execute(case, true);
         let should_succeed = match case {
             Case::Clock32kBusy
             | Case::RtcBusy
@@ -712,6 +803,7 @@ fn captured_register_sequences_match_frozen_reference() {
             );
         }
         let expected_ticks = io::ticks();
+        apply_panel_scan_changes(case, &mut expected);
         // The frozen CAN GPIO scan was replaced intentionally: CAN now uses
         // MCU events, and the UART GPIO scanner is covered by native keypad
         // fixtures in tests/parity. Retain the old oracle's integrity check,
@@ -898,7 +990,144 @@ fn frozen_oracle_source_integrity() {
 }
 
 #[test]
-fn panel_rotation_toggles_only_mirror_bits_and_restores_each_profile() {
+fn lcd_waits_for_te_and_releases_a_missing_pulse_once() {
+    for missing in [false, true] {
+        setup(Case::Panel { id: 0x77895200 });
+        let mut power = ekd01_board::power::Power::<Env>::initialize();
+        let mut display =
+            block_on(ekd01_board::display::Display::<Env>::initialize(&mut power)).unwrap();
+        io::set_dma_address(0x100000);
+        let pixels = vec![0u16; 320 * 240];
+        let waits = if missing { 7 } else { 2 };
+        // Initial status, idle check, first-frame trace, pending, transfer, idle.
+        io::reads(
+            16,
+            LCD_STA_REG,
+            [0, 0, 0x10]
+                .into_iter()
+                .chain(std::iter::repeat_n(0x10, waits))
+                .chain([0x21, 0]),
+        );
+        let before = io::ticks();
+        block_on(display.present(&pixels, [0, 0, 319, 239])).unwrap();
+        assert_eq!(io::ticks() - before, waits as u64 + 1);
+        io::reads(16, LCD_STA_REG, [0, 0x21, 0]);
+        block_on(display.present(&pixels, [8, 36, 311, 105])).unwrap();
+        let controls: Vec<_> = io::writes()
+            .into_iter()
+            .filter(|r| r.access.address == LCD_TECON_REG)
+            .flat_map(|r| std::iter::repeat_n(r.access.value, r.count))
+            .collect();
+        assert_eq!(
+            controls,
+            if missing {
+                vec![1, 0x8001, 1]
+            } else {
+                vec![1, 1]
+            }
+        );
+    }
+}
+
+#[test]
+fn lcd_disables_te_only_after_three_consecutive_timeouts() {
+    setup(Case::Panel { id: 0x77895200 });
+    let mut power = ekd01_board::power::Power::<Env>::initialize();
+    let mut display =
+        block_on(ekd01_board::display::Display::<Env>::initialize(&mut power)).unwrap();
+    let pixels = vec![0u16; 320 * 240];
+    // Two timeouts, a recovery, then three timeouts and one unsynchronized frame.
+    for (frame, waits) in [9, 7, 2, 7, 8, 7, 0].into_iter().enumerate() {
+        io::reset();
+        io::set_dma_address(0x100000);
+        let prefix = if frame == 0 { 3 } else { 1 };
+        io::reads(
+            16,
+            LCD_STA_REG,
+            std::iter::repeat_n(0, prefix)
+                .chain(std::iter::repeat_n(0x10, waits))
+                .chain([0x21, 0]),
+        );
+        block_on(display.present(&pixels, [8, 36, 311, 105])).unwrap();
+        let controls: Vec<_> = io::writes()
+            .into_iter()
+            .filter(|r| r.access.address == LCD_TECON_REG)
+            .flat_map(|r| std::iter::repeat_n(r.access.value, r.count))
+            .collect();
+        let expected: &[u32] = match frame {
+            2 => &[1],
+            6 => &[0],
+            _ => &[1, 0x8001],
+        };
+        assert_eq!(controls, expected, "frame {frame}");
+    }
+}
+
+#[test]
+fn te_delay_uses_physical_rows_and_preserves_unrelated_bits() {
+    let pixels = vec![0u16; 320 * 240];
+    for id in [
+        0x00855200, 0x00890100, 0x0081b300, 0x01810000, 0x77895200, 0x00896600,
+    ] {
+        setup(Case::Panel { id });
+        let mut power = ekd01_board::power::Power::<Env>::initialize();
+        let mut display =
+            block_on(ekd01_board::display::Display::<Env>::initialize(&mut power)).unwrap();
+        for flipped in [false, true] {
+            block_on(display.set_flipped(flipped)).unwrap();
+            for (region, lines) in [
+                ([0, 0, 319, 239], 12),
+                ([8, 36, 311, 236], 20),
+                ([8, 108, 311, 236], 79),
+                ([8, 144, 311, 236], 148),
+                ([0, 36, 99, 105], if flipped { 289 } else { 69 }),
+                ([0, 0, 0, 0], if flipped { 332 } else { 13 }),
+            ] {
+                io::reset();
+                io::set_dma_address(0x100000);
+                io::value(32, LCD_SYNC_LCM_SIZE_REG, 0x1234_ffff);
+                io::value(32, LCD_SYNC_CNT_REG, 0x5678_ffff);
+                io::reads(16, LCD_INT_STATUS_REG, [0, 0, LCD_INT_STATUS_COMPLETE_BIT]);
+                block_on(display.present(&pixels, region)).unwrap();
+                let reg = mt2502_hal::mmio::read32;
+                if id == 0x00896600 {
+                    assert_eq!(reg(LCD_TECON_REG), 0);
+                    assert_eq!(reg(LCD_SYNC_LCM_SIZE_REG), 0x1234_ffff);
+                    assert_eq!(reg(LCD_SYNC_CNT_REG), 0x5678_ffff);
+                } else {
+                    assert_eq!(reg(LCD_TECON_REG), 1);
+                    assert_eq!(reg(LCD_SYNC_LCM_SIZE_REG), 0x1234_fc00 | 400);
+                    assert_eq!(reg(LCD_SYNC_CNT_REG), 0x5678_f000 | lines);
+                }
+                assert_eq!(io::ticks(), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn rotated_dma_matches_landscape_madctl_at_every_pixel() {
+    use mt2502_hal::lcd::LayerRotation;
+    for (mode, rotation) in [
+        (0x70, LayerRotation::Clockwise),
+        (0xb0, LayerRotation::Counterclockwise),
+    ] {
+        for y in 0..240 {
+            for x in 0..320 {
+                // MV exchanges row and column, then MX and MY mirror physical axes.
+                let column = if mode & 0x40 != 0 { 239 - y } else { y };
+                let row = if mode & 0x80 != 0 { 319 - x } else { x };
+                assert_eq!(
+                    rotation.output_region([x, y, x, y], 320, 240),
+                    [column, row, column, row]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn panel_rotation_preserves_scan_order_and_restores_each_profile() {
     for id in [
         0x00855200, 0x00890100, 0x0081b300, 0x01810000, 0x77895200, 0x00896600,
     ] {
@@ -908,6 +1137,7 @@ fn panel_rotation_toggles_only_mirror_bits_and_restores_each_profile() {
             block_on(ekd01_board::display::Display::<Env>::initialize(&mut power)).unwrap();
         let mut command = 0;
         let mut original = None;
+        let mut scanline = Vec::new();
         for run in io::writes() {
             if run.access.address == LCD_SERIAL_CTRL0_REG {
                 command = run.access.value;
@@ -915,10 +1145,35 @@ fn panel_rotation_toggles_only_mirror_bits_and_restores_each_profile() {
             if run.access.address == LCD_SERIAL_DATA0_REG && command == 0x36 {
                 original = Some(run.access.value);
             }
+            if run.access.address == LCD_SERIAL_DATA0_REG && command == 0x44 {
+                scanline.push(run.access.value);
+            }
+        }
+        match id {
+            0x0081b300 | 0x00896600 => assert!(scanline.is_empty()),
+            0x01810000 => assert_eq!(scanline, [0, 10]),
+            _ => assert_eq!(scanline, [0, 50]),
         }
         let original = original.expect("Panel MADCTL");
-        if id == 0x77895200 {
-            assert_eq!(original, 0x70);
+        if id != 0x00896600 {
+            assert_eq!(original, 0x00);
+            let pixels = vec![0u16; 320 * 240];
+            for (flipped, angle, x, y) in [(true, 1, 36, 8), (false, 3, 134, 8)] {
+                io::reset();
+                assert!(block_on(display.set_flipped(flipped)).unwrap());
+                assert!(io::writes().is_empty());
+                assert!(!block_on(display.set_flipped(flipped)).unwrap());
+                io::set_dma_address(0x100000);
+                io::reads(16, LCD_INT_STATUS_REG, [0, 0, LCD_INT_STATUS_COMPLETE_BIT]);
+                block_on(display.present(&pixels, [8, 36, 311, 105])).unwrap();
+                let reg = |address| mt2502_hal::mmio::read32(address);
+                assert_eq!(reg(LCD_LAYER0_CTRL_REG) >> 11 & 7, angle);
+                assert_eq!(reg(LCD_ROI_OFFSET_REG), ((1024 + y) << 16) | (1024 + x));
+                assert_eq!(reg(LCD_ROI_SIZE_REG), (304 << 16) | 70);
+                assert_eq!(reg(LCD_LAYER0_MEM_PITCH_REG), 640);
+                assert_eq!(reg(LCD_LAYER0_SIZE_REG), (240 << 16) | 320);
+            }
+            continue;
         }
         for (flipped, expected) in [(true, original ^ 0xc0), (false, original)] {
             io::reset();

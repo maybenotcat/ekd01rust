@@ -125,11 +125,13 @@ slint::include_modules!();
 #[path = "../../src/ui/dashboard.rs"]
 mod dashboard;
 
-#[test]
-fn dashboard_dirty_regions_on_assist_and_speed_updates() {
+fn dashboard_window() -> (
+    Rc<slint::platform::software_renderer::MinimalSoftwareWindow>,
+    Dashboard,
+) {
     use slint::{
         ComponentHandle,
-        platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel},
+        platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     };
     struct RenderPlatform(Rc<MinimalSoftwareWindow>);
     impl slint::platform::Platform for RenderPlatform {
@@ -145,6 +147,48 @@ fn dashboard_dirty_regions_on_assist_and_speed_updates() {
     let dashboard = Dashboard::new().unwrap();
     dashboard.show().unwrap();
     window.set_size(slint::PhysicalSize::new(320, 240));
+    (window, dashboard)
+}
+
+#[test]
+fn menu_dirty_regions_on_selection() {
+    let (window, dashboard) = dashboard_window();
+    dashboard.set_view(Screen::Menu);
+    dashboard.set_status_code(StatusCode::PagePosition);
+    dashboard.set_menu_items(Rc::new(slint::VecModel::from(vec![MenuEntry::default(); 8])).into());
+    let mut pixels = vec![slint::platform::software_renderer::Rgb565Pixel::default(); 320 * 240];
+    let mut previous = None;
+    for selected in [0, 1, 2, 3, 4, 3, 2, 1, 0, 5] {
+        let before = pixels.clone();
+        dashboard.invoke_select_menu_item(selected);
+        window.request_redraw();
+        assert!(window.draw_if_needed(|renderer| {
+            let region = renderer.render(&mut pixels, 320);
+            let origin = region.bounding_box_origin();
+            let size = region.bounding_box_size();
+            let left = origin.x as usize;
+            let top = origin.y as usize;
+            let right = left + size.width as usize;
+            let bottom = top + size.height as usize;
+            if let Some(old) = previous.filter(|_| selected < 5) {
+                assert_eq!(top, 36 + 36 * selected.min(old) as usize);
+                assert_eq!((left, right, bottom), (8, 312, 237));
+            }
+            let mut sent = before;
+            for line in top..bottom {
+                let span = line * 320 + left..line * 320 + right;
+                sent[span.clone()].copy_from_slice(&pixels[span]);
+            }
+            assert!(sent == pixels);
+        }));
+        previous = Some(selected);
+    }
+}
+
+#[test]
+fn dashboard_dirty_regions_on_assist_and_speed_updates() {
+    use slint::platform::software_renderer::Rgb565Pixel;
+    let (window, dashboard) = dashboard_window();
     let mut pixels = vec![Rgb565Pixel::default(); 320 * 240];
     for (theme, name) in [(0, "standard"), (1, "classic"), (2, "dz50")] {
         dashboard.set_theme(theme);

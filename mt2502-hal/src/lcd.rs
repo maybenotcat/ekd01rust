@@ -1,5 +1,25 @@
 //! MT2502 serial LCD bus and RGB565 DMA mechanisms. No panel or board policy.
 use crate::{mmio::*, registers::*};
+
+/// WFD_LCD_LAYER_ROTATE codes. The hardware names angles counterclockwise.
+#[derive(Clone, Copy)]
+#[repr(u32)]
+pub enum LayerRotation {
+    Normal = 0,
+    Counterclockwise = 1,
+    Clockwise = 3,
+}
+
+impl LayerRotation {
+    /// Map an inclusive source rectangle to the rotated layer's output coordinates.
+    pub fn output_region(self, [x0, y0, x1, y1]: [u16; 4], width: u16, height: u16) -> [u16; 4] {
+        match self {
+            Self::Normal => [x0, y0, x1, y1],
+            Self::Clockwise => [height - 1 - y1, x0, height - 1 - y0, x1],
+            Self::Counterclockwise => [y0, width - 1 - x1, y1, width - 1 - x0],
+        }
+    }
+}
 pub struct BusConfiguration {
     pub gmc_burst: u32,
     pub software_te: u32,
@@ -12,6 +32,12 @@ pub struct BusConfiguration {
     pub drive_mask: u32,
     pub drive_bits: u32,
 }
+/// Hardware delay from the rising TE edge to the first pixel.
+pub struct TeDelay {
+    pub clocks_per_line: u32,
+    pub lines: u32,
+}
+
 pub struct Lcd;
 impl Lcd {
     pub fn enable_clock() {
@@ -87,15 +113,43 @@ impl Lcd {
     pub fn completion_pending() -> bool {
         read16(LCD_INT_STATUS_REG) as u32 & LCD_INT_STATUS_COMPLETE_BIT != 0
     }
-    pub fn prepare_dma() {
+    pub fn prepare_dma(delay: Option<TeDelay>) {
         write32(DRVPDN_CON0_CLR, EKD_PDN_LCD_CLOCKS);
         write32(IRQ_MASK_SET0, 1 << EKD_IRQ_LCD_LINE);
         write16(LCD_START_REG, 0);
         write16(LCD_INT_ENABLE_REG, LCD_INT_ENABLE_COMPLETE_BIT as u16);
         let _ = read16(LCD_INT_STATUS_REG);
-        write32(LCD_TECON_REG, 0);
+        if let Some(delay) = delay {
+            // SYNCEDGE=0 selects rising TE, SCANLINE_MODE=0 selects timed delay.
+            write32(LCD_TECON_REG, LCD_TE_ENABLE_BIT);
+            let interval = delay.clocks_per_line.div_ceil(16);
+            debug_assert!((1..=TE_HSYNC_WIDTH_MASK).contains(&interval));
+            debug_assert!((1..=TE_HS_CNT_MASK).contains(&delay.lines));
+            update32(
+                LCD_SYNC_LCM_SIZE_REG,
+                TE_HSYNC_WIDTH_MASK,
+                interval & TE_HSYNC_WIDTH_MASK,
+            );
+            update32(
+                LCD_SYNC_CNT_REG,
+                TE_HS_CNT_MASK,
+                delay.lines & TE_HS_CNT_MASK,
+            );
+        } else {
+            write32(LCD_TECON_REG, 0);
+        }
     }
-    pub fn configure_rgb565(address: u32, width: u32, height: u32, region: [u16; 4], bias: u32) {
+    pub fn trigger_software_te() {
+        update32(LCD_TECON_REG, 0, LCD_TE_SW_TE_BIT);
+    }
+    pub fn configure_rgb565(
+        address: u32,
+        width: u32,
+        height: u32,
+        region: [u16; 4],
+        bias: u32,
+        rotation: LayerRotation,
+    ) {
         let [x0, y0, x1, y1] = region;
         write32(
             LCD_ROI_CTRL_REG,
@@ -117,7 +171,8 @@ impl Lcd {
         }
         write32(
             LCD_LAYER0_CTRL_REG,
-            EKD_LCD_LAYER_RGB565 << LCD_LAYER_CTRL_FORMAT_OFFSET,
+            (EKD_LCD_LAYER_RGB565 << LCD_LAYER_CTRL_FORMAT_OFFSET)
+                | ((rotation as u32) << LCD_LAYER_CTRL_ROTATE_OFFSET),
         );
         write32(LCD_LAYER0_SRC_KEY_REG, 0);
         write32(LCD_LAYER0_OFFSET_REG, (bias << 16) | bias);

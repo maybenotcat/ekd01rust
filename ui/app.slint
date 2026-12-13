@@ -1,7 +1,7 @@
 import { ClassicDashboard } from "classic.slint";
 import { Dz50Dashboard } from "dz50.slint";
 import { StandardDashboard } from "standard.slint";
-import { SettingsPage } from "settings.slint";
+import { SettingsPage, MenuLayout } from "settings.slint";
 import { PairingPage, PairedClientsPage, RemotePage } from "bluetooth.slint";
 import { ClientRow } from "types.slint";
 export { ClientRow } from "types.slint";
@@ -73,7 +73,13 @@ export component Dashboard inherits Window {
     in property <[Statistic]> statistics;
     in property <[MenuEntry]> menu-items;
     in property <MenuPage> menu-page: MenuPage.root;
-    in property <int> menu-selected;
+    private property <int> menu-selected;
+    private property <int> menu-first-visible;
+    // Keep page geometry independent of selection changes within a page.
+    public function select-menu-item(index: int) {
+        root.menu-first-visible = MenuLayout.first-row(index);
+        root.menu-selected = index;
+    }
     in property <MenuItem> information-item: MenuItem.battery-info;
     in property <InformationData> information-data;
     in property <[BatteryRow]> battery-rows;
@@ -142,6 +148,7 @@ export component Dashboard inherits Window {
     }
     if root.view == Screen.menu && root.menu-page != MenuPage.remote: SettingsPage {
         page: root.menu-page; items: root.menu-items; selected: root.menu-selected;
+        first-visible: root.menu-first-visible;
         imperial: root.imperial;
         status: root.status; status-error: root.status-error;
     }

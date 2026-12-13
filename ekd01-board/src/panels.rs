@@ -2,10 +2,12 @@ pub const DCS_READ_DISPLAY_ID: u32 = 0x04;
 pub const DCS_SET_COLUMN_ADDRESS: u32 = 0x2a;
 pub const DCS_SET_PAGE_ADDRESS: u32 = 0x2b;
 pub const DCS_WRITE_MEMORY_START: u32 = 0x2c;
+pub const DCS_SET_TEAR_ON: u32 = 0x35;
 pub const DCS_SET_ADDRESS_MODE: u32 = 0x36;
 pub const DCS_MADCTL_MY: u32 = 0x80;
 pub const DCS_MADCTL_MX: u32 = 0x40;
 pub const DCS_MADCTL_MV: u32 = 0x20;
+pub const DCS_MADCTL_ML: u32 = 0x10;
 
 // Generated original panel data; driver logic is in display.rs.
 pub struct Panel {
