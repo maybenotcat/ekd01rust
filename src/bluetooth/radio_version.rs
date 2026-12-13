@@ -6,11 +6,13 @@ pub const VERSION_BLOCK: u32 = 0x0010_24d4;
 pub const VERSION_WORD: u32 = VERSION_BLOCK + 4;
 pub const BLUETOOTH_40: u8 = 0x06;
 pub const BLUETOOTH_42: u8 = 0x08;
+pub const KNOWN_HW: u16 = 0x8a00;
+pub const KNOWN_ROM: u8 = 0;
 
 /// Match the original patch selector: HW is a u16, ROM revision is a u8.
 /// Other identification-register bytes are not part of the ROM revision.
 pub fn supported_rom(hardware: [u8; 4], rom: [u8; 4]) -> bool {
-    u16::from_le_bytes([hardware[0], hardware[1]]) == 0x8a00 && rom[0] == 0
+    u16::from_le_bytes([hardware[0], hardware[1]]) == KNOWN_HW && rom[0] == KNOWN_ROM
 }
 
 /// Preserve both revisions and the company ID. Only the two version bytes change.

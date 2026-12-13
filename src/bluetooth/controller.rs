@@ -66,6 +66,7 @@ impl BluetoothController {
         patch: ControllerPatch,
     ) -> Result<Self, ControllerError> {
         DebugUart::log("[BT] CONTROLLER_INIT_ENTER\n");
+        super::diagnostics::stage("BTIF");
         let io = Btif::open().await?;
         let mut controller = Self {
             transport: HciTransport::new(io),
@@ -97,6 +98,7 @@ impl BluetoothController {
         if payload.len() > 255 {
             return Err(ControllerError::Response);
         }
+        super::diagnostics::command(opcode);
         // ROM capture performs thousands of reads; data lines already identify them.
         if !matches!(opcode, 0xfcc4 | 0xfcd1) {
             DebugUart::hex("[BT] TX_OPCODE", opcode as u32);
@@ -120,6 +122,7 @@ impl BluetoothController {
                 {
                     continue;
                 }
+                super::diagnostics::completion(opcode, body[3]);
                 if body[3] != 0 {
                     return Err(ControllerError::Status(opcode, body[3]));
                 }
@@ -140,25 +143,46 @@ impl BluetoothController {
         patch: ControllerPatch,
     ) -> Result<(), ControllerError> {
         let mut reply = [0; 249];
+        use super::diagnostics::{self, Patch};
+        diagnostics::stage("HCI reset");
         self.command(0x0c03, &[], &mut reply).await?;
-        self.command(0x1001, &[], &mut reply).await?;
+        diagnostics::stage("Controller ID");
+        if self.command(0x1001, &[], &mut reply).await? == 8 {
+            diagnostics::update(|d| d.native = reply[..8].try_into().ok());
+        }
         self.command(0x0c14, &[], &mut reply).await?;
         if self.command(0xfcd1, &[0, 0, 0, 3], &mut reply).await? < 2 {
             return Err(ControllerError::Response);
         }
         let hardware = u16::from_le_bytes([reply[0], reply[1]]);
+        diagnostics::update(|d| d.hardware = Some(hardware));
         DebugUart::hex("[BT] HW_ID", hardware as u32);
-        if hardware != 0x8a00 {
+        if hardware != super::radio_version::KNOWN_HW {
+            diagnostics::warn_revision();
+            DebugUart::log("[BT] WARNING: untested HW ID\n");
+            diagnostics::fail("Unsupported HW");
             return Err(ControllerError::Hardware(hardware));
         }
         if self.command(0xfcd1, &[4, 0, 0, 3], &mut reply).await? < 1 {
             return Err(ControllerError::Response);
         }
+        diagnostics::update(|d| d.rom = Some(reply[0]));
         DebugUart::hex("[BT] ROM_VERSION", reply[0] as u32);
-        if matches!(patch, ControllerPatch::RomReader) && reply[0] != 0 {
-            return Err(ControllerError::Response);
+        if reply[0] != super::radio_version::KNOWN_ROM {
+            diagnostics::warn_revision();
+            DebugUart::log("[BT] WARNING: untested ROM revision\n");
+            if matches!(patch, ControllerPatch::RomReader) {
+                return Err(ControllerError::Response);
+            }
         }
-        if reply[0] == 0 {
+        diagnostics::stage("Patch");
+        if reply[0] == super::radio_version::KNOWN_ROM {
+            diagnostics::update(|d| {
+                d.patch = Patch::Transfer {
+                    acknowledged: 0,
+                    total: patch.len(),
+                };
+            });
             let mut offset = 0;
             while offset < patch.len() {
                 let length = (patch.len() - offset).min(240);
@@ -175,11 +199,18 @@ impl BluetoothController {
                 self.command(0xfcc4, &packet[..5 + length], &mut reply)
                     .await?;
                 offset += length;
+                diagnostics::update(|d| {
+                    d.patch = Patch::Transfer {
+                        acknowledged: offset,
+                        total: patch.len(),
+                    };
+                });
                 if offset == length || offset == patch.len() {
                     DebugUart::hex("[BT] PATCH_BYTES_SENT", offset as u32);
                 }
             }
         }
+        diagnostics::stage("Configuration");
         self.command(0x0c03, &[], &mut reply).await?;
         if self.command(0x2018, &[], &mut reply).await? < 8
             || reply[..6].iter().all(|b| *b == 0)
@@ -187,9 +218,11 @@ impl BluetoothController {
         {
             return Err(ControllerError::Response);
         }
+        diagnostics::stage("Identity");
         self.address =
             Identity::load_or_create(&mut flash.borrow_mut(), reply[..6].try_into().unwrap())
                 .map_err(|_| ControllerError::Identity)?;
+        diagnostics::stage("Configuration");
         let mut offset = 0;
         for (index, (&opcode, &length)) in OPCODES.iter().zip(LENGTHS.iter()).enumerate() {
             let mut data = [0u8; 16];
@@ -226,6 +259,7 @@ impl BluetoothController {
             u16::from_le_bytes([reply[0], reply[1]]),
             u16::from_le_bytes([reply[3], reply[4]]),
         );
+        diagnostics::stage("LE security");
         self.check_security_prerequisites().await?;
         if matches!(patch, ControllerPatch::Original) {
             self.transport

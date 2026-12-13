@@ -1073,3 +1073,18 @@ msgstr "Не настроен"
 
 msgid "Cancel search"
 msgstr "Отменить поиск"
+
+msgid "Stage"
+msgstr "Этап"
+
+msgid "Error"
+msgstr "Ошибка"
+
+msgid "Patch"
+msgstr "Патч"
+
+msgid "! Untested HW / ROM"
+msgstr "! HW / ROM не проверены"
+
+msgid "Stopping"
+msgstr "Отключение"

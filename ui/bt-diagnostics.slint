@@ -1,0 +1,53 @@
+import { PageFrame } from "components.slint";
+
+export struct BtDiagnostics {
+    stage: string, error: string, hardware: string, patch: string, revision-warning: bool,
+    versions: string, revisions: string, command: string, registers: string, block: string,
+}
+
+export component BluetoothDiagnosticsPage inherits PageFrame {
+    in property <BtDiagnostics> data;
+    in property <int> state;
+    title: @tr("Bluetooth");
+    status: "POWER   " + @tr("Back");
+    if root.data.revision-warning: Text {
+        x: 113px; y: 219px; width: 199px; height: 18px;
+        horizontal-alignment: right; color: #ffbf54; font-size: 13px;
+        text: @tr("! Untested HW / ROM");
+    }
+    Text {
+        x: 118px; y: 7px; width: 192px; height: 25px;
+        horizontal-alignment: right; vertical-alignment: center;
+        font-size: 13px;
+        color: root.state == 5 ? #ff8585 : root.state == 2 || root.state == 3 ? #54cf99 : white;
+        text: root.state == 1 ? @tr("Bluetooth starting") :
+            root.state == 2 ? @tr("Waiting for phone") :
+            root.state == 3 ? @tr("Phone connected") :
+            root.state == 4 ? @tr("Stopping") :
+            root.state == 5 ? @tr("Bluetooth failed") : @tr("Off");
+    }
+    for row[i] in [
+        { label: @tr("Stage"), value: root.data.stage },
+        { label: @tr("Error"), value: root.data.error },
+        { label: "HW ID / ROM", value: root.data.hardware },
+        { label: @tr("Patch"), value: root.data.patch },
+        { label: "HCI / LMP", value: root.data.versions },
+        { label: "Mfr / Rev / Sub", value: root.data.revisions },
+        { label: "Opcode / Status", value: root.data.command },
+        { label: "HW / ROM reg", value: root.data.registers },
+        { label: "SRAM", value: root.data.block },
+    ]: Rectangle {
+        x: 6px; y: 34px + 20px * i; width: 308px; height: 20px;
+        background: mod(i, 2) == 0 ? #1c2939 : #111b2c;
+        Text {
+            x: 5px; width: 105px; height: parent.height;
+            color: #b8d1e8; text: row.label; font-size: 13px; vertical-alignment: center;
+        }
+        Text {
+            x: 110px; width: 193px; height: parent.height;
+            color: i == 1 && root.data.error != "--" ? #ff8585 : white;
+            text: row.value; font-size: 13px; vertical-alignment: center;
+            horizontal-alignment: right; overflow: elide;
+        }
+    }
+}

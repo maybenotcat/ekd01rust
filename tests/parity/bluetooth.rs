@@ -1,5 +1,7 @@
 #[path = "../../src/bluetooth/telemetry.rs"]
 pub mod telemetry;
+#[path = "../../src/bluetooth/diagnostics.rs"]
+pub mod diagnostics;
 #[path = "../../src/bluetooth/security_policy.rs"]
 pub mod security_policy;
 #[path = "../../src/bluetooth/pairing.rs"]

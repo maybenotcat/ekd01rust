@@ -2,6 +2,8 @@ import { ClassicDashboard } from "classic.slint";
 import { Dz50Dashboard } from "dz50.slint";
 import { StandardDashboard } from "standard.slint";
 import { SettingsPage, MenuLayout } from "settings.slint";
+import { BtDiagnostics, BluetoothDiagnosticsPage } from "bt-diagnostics.slint";
+export { BtDiagnostics } from "bt-diagnostics.slint";
 import { PairingPage, PairedClientsPage, RemotePage } from "bluetooth.slint";
 import { ClientRow } from "types.slint";
 export { ClientRow } from "types.slint";
@@ -100,6 +102,7 @@ export component Dashboard inherits Window {
     in property <bool> bbs-unsupported;
     in property <StatusCode> bbs-result;
     in property <DiagnosticsData> diagnostics-data;
+    in property <BtDiagnostics> bt-diagnostics;
     in property <StatusCode> status-code: StatusCode.none;
     in property <bool> status-error;
 
@@ -179,7 +182,11 @@ export component Dashboard inherits Window {
     if root.view == Screen.information && root.information-item == MenuItem.battery-info: BatteryPage {
         rows: root.battery-rows; page: root.battery-page; pages: root.battery-pages;
     }
-    if (root.view == Screen.information && root.information-item != MenuItem.about && root.information-item != MenuItem.battery-info) || root.view == Screen.diagnostics: InformationPage {
+    if root.view == Screen.diagnostics && root.menu-page == MenuPage.bluetooth: BluetoothDiagnosticsPage {
+        data: root.bt-diagnostics;
+        state: root.pairing-state;
+    }
+    if (root.view == Screen.information && root.information-item != MenuItem.about && root.information-item != MenuItem.battery-info) || (root.view == Screen.diagnostics && root.menu-page != MenuPage.bluetooth): InformationPage {
         item: root.information-item; data: root.information-data;
         diagnostics: root.diagnostics-data; show-diagnostics: root.view == Screen.diagnostics;
         status: root.status; status-error: root.status-error;

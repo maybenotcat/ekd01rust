@@ -40,9 +40,17 @@ fn bluetooth_submenu_groups_phone_and_remote_actions_and_returns_to_its_root_row
             Item::PairDevice,
             Item::PairedClients,
             Item::RemoteSettings,
+            Item::Diagnostics,
             Item::Back
         ]
     );
+
+    select(&mut model, Item::Diagnostics);
+    model.step(power(), 0);
+    assert_eq!(model.navigation.view, View::Diagnostics);
+    model.step(power(), 0);
+    assert_eq!(model.navigation.view, View::Menu);
+    assert_eq!(model.navigation.page, Page::Bluetooth);
 
     select(&mut model, Item::PairDevice);
     assert!(model.step(power(), 1).contains(Actions::PAIR_DEVICE));

@@ -1,4 +1,5 @@
 pub mod controller;
+pub mod diagnostics;
 pub mod rom_dump;
 mod rom_reader_patch;
 pub mod bonds;

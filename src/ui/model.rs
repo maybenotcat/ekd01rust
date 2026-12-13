@@ -99,7 +99,7 @@ impl Page {
             ],
             Self::Motor => &[Levels, Limit, Wheel, Circumference, Advanced, Back],
             Self::Information => &[BatteryInfo, Errors, ErrorClear, Diagnostics, Back],
-            Self::Bluetooth => &[Bluetooth, PairDevice, PairedClients, RemoteSettings, Back],
+            Self::Bluetooth => &[Bluetooth, PairDevice, PairedClients, RemoteSettings, Diagnostics, Back],
             Self::Remote => &[PairRemote, Back],
             Self::Advanced => &[Current, Speed, Start, PowerMode, Back],
             Self::Service => &[

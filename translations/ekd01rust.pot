@@ -1074,3 +1074,18 @@ msgstr ""
 
 msgid "Cancel search"
 msgstr ""
+
+msgid "Stage"
+msgstr ""
+
+msgid "Error"
+msgstr ""
+
+msgid "Patch"
+msgstr ""
+
+msgid "! Untested HW / ROM"
+msgstr ""
+
+msgid "Stopping"
+msgstr ""

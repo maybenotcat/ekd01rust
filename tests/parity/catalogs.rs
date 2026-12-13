@@ -151,6 +151,35 @@ fn dashboard_window() -> (
 }
 
 #[test]
+fn bluetooth_failure_is_visible_only_in_bluetooth_diagnostics() {
+    let (window, dashboard) = dashboard_window();
+    dashboard.set_view(Screen::Diagnostics);
+    dashboard.set_menu_page(MenuPage::Bluetooth);
+    dashboard.set_pairing_state(5);
+    let mut pixels = vec![slint::platform::software_renderer::Rgb565Pixel::default(); 320 * 240];
+    let mut draw = |error: &str, warning: bool| {
+        let mut data = dashboard.get_bt_diagnostics();
+        data.error = error.into();
+        data.revision_warning = warning;
+        dashboard.set_bt_diagnostics(data);
+        window.request_redraw();
+        assert!(window.draw_if_needed(|renderer| {
+            renderer.render(&mut pixels, 320);
+        }));
+        (pixels[54 * 320..74 * 320].to_vec(), pixels[219 * 320..].to_vec())
+    };
+    let normal = draw("--", false);
+    let warning = draw("--", true);
+    let failed = draw("Version layout", true);
+    assert_eq!(normal.0, warning.0);
+    assert_ne!(normal.1, warning.1);
+    assert_ne!(warning.0, failed.0);
+    assert_eq!(warning.1, failed.1);
+    dashboard.set_menu_page(MenuPage::Information);
+    assert_eq!(draw("--", false), draw("Version layout", true));
+}
+
+#[test]
 fn menu_dirty_regions_on_selection() {
     let (window, dashboard) = dashboard_window();
     dashboard.set_view(Screen::Menu);

@@ -948,3 +948,18 @@ msgstr "Sin configurar"
 
 msgid "Cancel search"
 msgstr "Cancelar búsqueda"
+
+msgid "Stage"
+msgstr "Etapa"
+
+msgid "Error"
+msgstr "Error"
+
+msgid "Patch"
+msgstr "Parche"
+
+msgid "! Untested HW / ROM"
+msgstr "! HW / ROM sin probar"
+
+msgid "Stopping"
+msgstr "Desactivando"

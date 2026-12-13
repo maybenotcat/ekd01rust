@@ -1,7 +1,7 @@
 use super::{
-    BatteryField, BatteryRow, BbsRow, ClientRow, CounterValue, DiagnosticsData,
-    DisplayValue, InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, StockRow,
-    UserInterface, ValueKind,
+    BatteryField, BatteryRow, BbsRow, ClientRow, CounterValue, DiagnosticsData, DisplayValue,
+    InformationData, MenuEntry, Statistic, StatisticKind, StatusCode, StockRow, UserInterface,
+    ValueKind,
     dashboard::DashboardData,
     data::Item,
     model::{Page, UiModel, View},
@@ -16,6 +16,59 @@ use crate::{
 };
 use alloc::vec::Vec;
 use slint::Model;
+
+fn bluetooth_diagnostics() -> super::BtDiagnostics {
+    use crate::bluetooth::diagnostics::{self, Patch};
+    use alloc::{format, string::String};
+
+    fn version(code: u8) -> String {
+        match code {
+            6..=8 => format!("4.{}", code - 6),
+            9..=14 => format!("5.{}", code - 9),
+            _ => format!("0x{code:02X}"),
+        }
+    }
+
+    fn hex(value: Option<impl core::fmt::UpperHex>, width: usize) -> String {
+        value.map_or_else(|| "--".into(), |v| format!("{v:0width$X}"))
+    }
+
+    fn words(pair: [Option<u32>; 2]) -> slint::SharedString {
+        format!("{} / {}", hex(pair[0], 8), hex(pair[1], 8)).into()
+    }
+
+    let d = diagnostics::snapshot();
+    let error = core::str::from_utf8(&d.error)
+        .unwrap_or("")
+        .trim_end_matches('\0');
+    let (versions, revisions) = if let Some(v) = d.native {
+        let word = |i: usize| u16::from_le_bytes([v[i], v[i + 1]]);
+        (
+            format!("{} / {}", version(v[0]), version(v[3])),
+            format!("{:04X} / {:04X} / {:04X}", word(4), word(1), word(6)),
+        )
+    } else {
+        ("-- / --".into(), "-- / -- / --".into())
+    };
+    super::BtDiagnostics {
+        stage: if d.stage.is_empty() { "--" } else { d.stage }.into(),
+        error: if error.is_empty() { "--" } else { error }.into(),
+        hardware: format!("{} / {}", hex(d.hardware, 4), hex(d.rom, 2)).into(),
+        patch: match d.patch {
+            Patch::Transfer {
+                acknowledged,
+                total,
+            } => format!("{acknowledged} / {total} B").into(),
+            _ => "--".into(),
+        },
+        revision_warning: d.revision_warning,
+        versions: versions.into(),
+        revisions: revisions.into(),
+        command: format!("{} / {}", hex(d.opcode, 4), hex(d.status, 2)).into(),
+        registers: words(d.registers),
+        block: words(d.block),
+    }
+}
 
 pub struct DeviceInfo {
     pub jedec: u32,
@@ -821,7 +874,14 @@ impl UserInterface {
                 );
                 c.set_information_data(p.information());
             }
-            View::Diagnostics => c.set_diagnostics_data(p.diagnostics()),
+            View::Diagnostics => {
+                c.set_menu_page(model.navigation.page.into());
+                if model.navigation.page == Page::Bluetooth {
+                    c.set_bt_diagnostics(bluetooth_diagnostics());
+                } else {
+                    c.set_diagnostics_data(p.diagnostics());
+                }
+            }
         }
     }
 }

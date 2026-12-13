@@ -56,11 +56,13 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
             BluetoothControl::set_state(BluetoothState::Off);
             embassy_time::Timer::after_ticks(4).await;
         }
+        super::diagnostics::start();
         BluetoothControl::set_state(BluetoothState::Starting);
         let saved = journal.borrow_mut().bonds();
         let saved_bonds = match saved {
             Ok(bonds) => bonds,
             Err(_) => {
+                super::diagnostics::fail("Bond storage");
                 DebugUart::log("[BLE] BOND_STORAGE_FAILED; refusing insecure fallback\n");
                 BluetoothControl::set_state(BluetoothState::Failed);
                 wait_disabled().await;
@@ -71,12 +73,14 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
             Ok(controller) => controller,
             Err(error) => {
                 use core::fmt::Write;
+                super::diagnostics::failure(&error);
                 let _ = writeln!(DebugUart, "[BT] INIT_FAILED: {error:?}");
                 BluetoothControl::set_state(BluetoothState::Failed);
                 wait_disabled().await;
                 continue;
             }
         };
+        super::diagnostics::stage("Host");
         let failed = {
             super::rpc::set_address(controller.address);
             // Borrow the transport so dropping the stack returns power-management
@@ -151,6 +155,7 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                         );
                         DebugUart::hex("[BT] MOTOR_MAX_SERVICE_GAP_TICKS", gap);
                     }
+                    super::diagnostics::stage("Advertising");
                     BluetoothControl::set_state(BluetoothState::Ready);
                     DebugUart::log("[BT] BLE_ADVERTISING\n");
                     let raw = acceptor.accept().await?;
@@ -164,6 +169,7 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                     let pairing_started = core::cell::Cell::new(false);
                     let session_guard = super::rpc::SessionGuard::new();
                     let session = session_guard.id();
+                    super::diagnostics::stage("GATT");
                     BluetoothControl::set_state(BluetoothState::Connected);
                     DebugUart::log("[BLE] CONNECTED\n");
                     let requests = async {
@@ -508,6 +514,15 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                 }
                 Either::Second(stopped) => {
                     use core::fmt::Write;
+                    let (label, result) = match &stopped {
+                        Either::First(result) => ("Host", result),
+                        Either::Second(result) => ("GATT", result),
+                    };
+                    if let Err(error) = result {
+                        super::diagnostics::failure(error);
+                    } else {
+                        super::diagnostics::fail(label);
+                    }
                     match stopped {
                         Either::First(result) => {
                             let _ = writeln!(DebugUart, "[BT] HOST_EXIT: {result:?}");
