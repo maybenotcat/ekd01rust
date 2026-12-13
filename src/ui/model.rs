@@ -447,7 +447,7 @@ impl UiModel {
                     if tongsheng {
                         crate::motor::tongsheng::codec::LIMIT_MAX_KMH as u32 * 10
                     } else if uart {
-                        600
+                        990
                     } else {
                         (LIMIT_MAX_X100 / 10) as u32
                     },

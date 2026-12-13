@@ -187,6 +187,7 @@ impl Session {
                     };
                 }
                 self.view.group = Some(group);
+                self.view.calibration = None;
                 self.view.block = Some(block);
                 self.view.revision = self.view.revision.wrapping_add(1);
                 self.view.state = match self.expected.take() {
@@ -210,6 +211,9 @@ impl Session {
                     self.fail(State::Invalid);
                     return;
                 }
+                self.view.group = None;
+                self.view.block = None;
+                self.view.revision = self.view.revision.wrapping_add(1);
                 self.view.calibration = Some(Calibration {
                     saved: self.bytes[3] as i8,
                     current: self.bytes[4] as i8,

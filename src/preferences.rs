@@ -15,7 +15,7 @@ const LANGUAGE_MASK: u32 = 0xff << LANGUAGE_SHIFT;
 mod protocol_record_tests {
     use super::*;
     #[test]
-    fn tongsheng_extended_limit_persists_without_expanding_other_protocol_records() {
+    fn uart_extended_limit_persists_without_expanding_other_protocol_records() {
         use crate::motor::mode::MotorProtocol;
         let mut prefs = Preferences::default();
         prefs.settings.motor_protocol = MotorProtocol::TongshengUart;
@@ -23,11 +23,10 @@ mod protocol_record_tests {
         prefs.settings.uart_wheel_x10 = 340;
         let record = Record::encode(&prefs, 1);
         assert_eq!(Record::decode(&record.bytes).unwrap().preferences(), prefs);
-        for protocol in [
-            MotorProtocol::BafangCan,
-            MotorProtocol::BafangUart,
-            MotorProtocol::BbsFw,
-        ] {
+        prefs.settings.motor_protocol = MotorProtocol::BafangUart;
+        let record = Record::encode(&prefs, 2);
+        assert_eq!(Record::decode(&record.bytes).unwrap().preferences(), prefs);
+        for protocol in [MotorProtocol::BafangCan, MotorProtocol::BbsFw] {
             prefs.settings.motor_protocol = protocol;
             let record = Record::encode(&prefs, 2);
             assert!(Record::decode(&record.bytes).is_none());
@@ -252,10 +251,10 @@ impl Record {
         };
         // Keep accepting legacy Tongsheng records so an old out-of-range
         // wheel/limit can be normalized without discarding all preferences.
-        let tongsheng = version >= 10 && ((flags >> 27) & if version >= 11 { 3 } else { 1 }) == 1;
+        let protocol = (flags >> 27) & if version >= 11 { 3 } else { 1 };
         if version >= 10
             && (!(50..=350).contains(&(record.word(92) & 0xffff))
-                || !(10..=if tongsheng { 99 } else { 60 }).contains(&(record.word(92) >> 16)))
+                || !(10..=if matches!(protocol, 1 | 2) { 99 } else { 60 }).contains(&(record.word(92) >> 16)))
         {
             return None;
         }

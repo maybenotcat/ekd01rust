@@ -269,7 +269,7 @@ impl MotorBackend for BafangUartClient {
         RequestResult::Accepted
     }
     fn apply_basic(&mut self, values: [u16; 3], _now: u32) -> RequestResult {
-        if !(1000..=6000).contains(&values[0]) || !(50..=350).contains(&values[1]) {
+        if !(1000..=9900).contains(&values[0]) || !(50..=350).contains(&values[1]) {
             return RequestResult::Invalid;
         }
         self.wheel = values[1];

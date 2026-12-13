@@ -301,13 +301,17 @@ fn tse_settings_match_motor_staging_bounds_without_changing_other_backends() {
     );
     assert_eq!(
         bafang.apply_basic([9900, 340, 0], 0),
+        RequestResult::Accepted
+    );
+    assert_eq!(
+        bafang.apply_basic([10000, 340, 0], 0),
         RequestResult::Invalid
     );
 }
 
 #[test]
 #[cfg(feature = "board-uart")]
-fn tse_menu_uses_its_own_bounds_while_bafang_uart_keeps_legacy_bounds() {
+fn uart_menu_uses_protocol_specific_bounds() {
     use crate::{
         input::ButtonEvents,
         preferences::Preferences,
@@ -318,7 +322,7 @@ fn tse_menu_uses_its_own_bounds_while_bafang_uart_keeps_legacy_bounds() {
     };
     for (protocol, low, high, wheel_low, wheel_high) in [
         (MotorProtocol::TongshengUart, 110u16, 990u16, 60u16, 340u16),
-        (MotorProtocol::BafangUart, 100, 600, 50, 350),
+        (MotorProtocol::BafangUart, 100, 990, 50, 350),
     ] {
         let mut prefs = Preferences::default();
         prefs.settings.motor_protocol = protocol;

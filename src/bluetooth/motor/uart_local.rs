@@ -57,7 +57,7 @@ impl UartSettings {
         let valid = if self.protocol == MotorProtocol::TongshengUart {
             crate::motor::tongsheng::codec::valid_settings(limit, wheel)
         } else {
-            (1000..=6000).contains(&limit) && limit % 100 == 0 && (50..=350).contains(&wheel)
+            (1000..=9900).contains(&limit) && limit % 100 == 0 && (50..=350).contains(&wheel)
         };
         if !valid {
             return Err(Status::Invalid);
@@ -114,7 +114,7 @@ impl UartSettings {
         bytes
     }
 }
-fn accepted(result: RequestResult) -> Result<(), Status> {
+pub(super) fn accepted(result: RequestResult) -> Result<(), Status> {
     match result {
         RequestResult::Accepted => Ok(()),
         RequestResult::Busy => Err(Status::Busy),
@@ -130,7 +130,8 @@ mod tests {
         for (limit, wheel, tong_ok, bafang_ok) in [
             (1000u16, 50u16, false, true),
             (6000, 350, false, true),
-            (9900, 340, true, false),
+            (9900, 340, true, true),
+            (10000, 340, false, false),
             (1100, 60, true, true),
             (2500, 265, false, true),
         ] {

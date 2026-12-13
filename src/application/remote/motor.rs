@@ -11,6 +11,23 @@ impl Application {
                     reply = Reply::new(Status::Busy, &[]);
                     return reply;
                 }
+                if self.model.motor_protocol == crate::motor::mode::MotorProtocol::BafangUart
+                    && request.payload.get(1).is_some_and(|group| *group != 0)
+                {
+                    if self.model.navigation.view == crate::ui::model::View::StockSettings {
+                        return Reply::error(Status::Busy);
+                    }
+                    self.last_activity = now;
+                    return match crate::bluetooth::motor::bafang_uart::request(
+                        &mut self.motor,
+                        request.opcode,
+                        &request.payload,
+                        now,
+                    ) {
+                        Ok(bytes) => Reply::new(Status::Ok, &bytes),
+                        Err(status) => Reply::error(status),
+                    };
+                }
                 if self.model.motor_protocol != crate::motor::mode::MotorProtocol::BafangCan {
                     if self.model.motor_protocol == crate::motor::mode::MotorProtocol::BbsFw {
                         let settings = self.model.preferences.settings;
