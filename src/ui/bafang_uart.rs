@@ -316,7 +316,9 @@ impl Editor {
                         self.reload();
                     }
                     Kind::Reload if !self.busy() => self.reload(),
-                    Kind::Field(_) if !self.busy() && self.draft.is_some() => self.editing = true,
+                    Kind::Field(_) if !self.busy() && self.draft.is_some() && !self.view.extended_reply => {
+                        self.editing = true;
+                    }
                     Kind::Calibration if !self.busy() && self.view.calibration.is_some() => {
                         self.editing = true
                     }

@@ -1,5 +1,5 @@
 //! Stock CRR10E configuration. This schema is unrelated to BBS-FW.
-pub const MAX_DATA: usize = 71;
+pub const MAX_DATA: usize = u8::MAX as usize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -14,7 +14,7 @@ pub enum Group {
 impl Group {
     pub const fn length(self) -> usize {
         match self {
-            Self::Identification => 19,
+            Self::Identification => 0, // No fixed payload size.
             Self::General => 16,
             Self::Basic => 24,
             Self::Pas => 11,
@@ -30,22 +30,25 @@ impl Group {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Block {
     pub group: Group,
+    length: u8,
     bytes: [u8; MAX_DATA],
 }
 impl Block {
     pub fn from_bytes(group: Group, bytes: &[u8]) -> Option<Self> {
-        if bytes.len() != group.length() {
+        let length = u8::try_from(bytes.len()).ok()?;
+        if group != Group::Identification && bytes.len() != group.length() {
             return None;
         }
         let mut block = Self {
             group,
+            length,
             bytes: [0; MAX_DATA],
         };
         block.bytes[..bytes.len()].copy_from_slice(bytes);
         Some(block)
     }
     pub fn bytes(&self) -> &[u8] {
-        &self.bytes[..self.group.length()]
+        &self.bytes[..usize::from(self.length)]
     }
     pub fn get(&self, field: Field) -> Option<u8> {
         (field.group() == self.group && field.valid_index()).then(|| {
@@ -283,6 +286,8 @@ pub enum State {
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct View {
+    /// Unknown trailing fields make the decoded prefix read-only.
+    pub extended_reply: bool,
     pub state: State,
     pub group: Option<Group>,
     pub block: Option<Block>,

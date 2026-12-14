@@ -1,4 +1,5 @@
 //! Stock controller configuration. Group zero belongs to the local display.
+use alloc::{vec, vec::Vec};
 use crate::motor::{
     bafang_uart::settings::{CalibrationAction, Field, Group, Operation, State, View},
     client::MotorClient,
@@ -15,7 +16,7 @@ pub fn request(
     op: u16,
     data: &[u8],
     now: u32,
-) -> Result<[u8; 35], Status> {
+) -> Result<Vec<u8>, Status> {
     let [STOCK, group, rest @ ..] = data else {
         return Err(Status::Invalid);
     };
@@ -80,8 +81,8 @@ fn patch(view: &View, group: u8, data: &[u8]) -> Result<Operation, Status> {
     })
 }
 
-fn snapshot(view: &View, group: u8, pending: bool) -> Result<[u8; 35], Status> {
-    let mut out = [0; 35];
+fn snapshot(view: &View, group: u8, pending: bool) -> Result<Vec<u8>, Status> {
+    let mut out = vec![0; 35];
     out[..4].copy_from_slice(&[1, STOCK, group, PENDING]);
     out[4..8].copy_from_slice(&view.revision.to_le_bytes());
     out[8] = view.current_cap.unwrap_or(0);
@@ -109,6 +110,9 @@ fn snapshot(view: &View, group: u8, pending: bool) -> Result<[u8; 35], Status> {
                 .filter(|b| b.group as u8 == group && b.group != Group::Vendor)
                 .ok_or(Status::Conflict)?;
             let len = b.bytes().len();
+            if 11 + len > out.len() {
+                out.resize(11 + len, 0);
+            }
             out[10] = len as u8;
             out[11..11 + len].copy_from_slice(b.bytes());
         }
@@ -119,6 +123,19 @@ fn snapshot(view: &View, group: u8, pending: bool) -> Result<[u8; 35], Status> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stock_version_snapshot_exposes_long_string_without_truncation() {
+        let version = [b'X'; 255];
+        let view = View {
+            state: State::Ready,
+            block: Block::from_bytes(Group::Identification, &version),
+            ..View::default()
+        };
+        let reply = snapshot(&view, 0x50, false).unwrap();
+        assert_eq!(reply[10], 255);
+        assert_eq!(&reply[11..], &version);
+    }
     use crate::motor::bafang_uart::settings::{Block, Calibration};
     #[test]
     fn stock_patch_checks_revision_group_and_speed() {

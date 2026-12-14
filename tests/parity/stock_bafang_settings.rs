@@ -61,7 +61,39 @@ fn stock_reads_are_fragmented_counted_and_checksum_validated() {
     assert!(session.view.block.is_none());
     session.request(Operation::Read(Group::Basic));
     send(&mut session, 1);
-    for byte in [0x52, 255] {
+    for byte in [0x52, 23] {
+        session.push(byte);
+    }
+    assert_eq!(session.view.state, State::Invalid);
+}
+#[test]
+fn extended_basic_reply_checks_the_whole_frame_and_disallows_writes() {
+    let mut session = Session::default();
+    let block = basic();
+    let mut frame = vec![0x52, 25];
+    frame.extend_from_slice(block.bytes());
+    frame.push(0xa5);
+    frame.push(frame.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte)));
+
+    session.request(Operation::Read(Group::Basic));
+    send(&mut session, 0);
+    for &byte in &frame[..frame.len() - 1] {
+        session.push(byte);
+    }
+    assert!(session.receiving());
+    session.push(*frame.last().unwrap());
+    assert_eq!(session.view.state, State::Ready);
+    assert_eq!(session.view.block, Some(block));
+    assert!(session.view.extended_reply);
+    assert_eq!(
+        session.request(Operation::Write { block, revision: session.view.revision }),
+        RequestResult::Invalid
+    );
+
+    session.request(Operation::Read(Group::Basic));
+    send(&mut session, 1);
+    frame[26] ^= 1;
+    for byte in frame {
         session.push(byte);
     }
     assert_eq!(session.view.state, State::Invalid);
@@ -80,6 +112,18 @@ fn general_request_matches_programming_tool_and_sets_motor_limits() {
     assert_eq!(Field::LowVoltage.bounds(session.view.limits()), (28, 32));
     load(&mut session, basic());
     assert_eq!(session.view.general, Some(general));
+}
+
+#[test]
+fn firmware_version_keeps_the_declared_payload_length() {
+    let mut session = Session::default();
+    for len in [0, 7, 19, 255] {
+        let version = vec![b'X'; len];
+        let block = Block::from_bytes(Group::Identification, &version).unwrap();
+        load(&mut session, block);
+        assert_eq!(session.view.block.unwrap().bytes(), version);
+        assert!(!session.view.extended_reply);
+    }
 }
 
 #[test]
@@ -217,7 +261,7 @@ fn stock_transmit_backpressure_never_duplicates_a_partial_frame() {
         true
     }));
     assert!(session.receiving());
-    let mut expected = [0; 75];
+    let mut expected = [0; MAX_DATA + 4];
     let length = block.write_frame(&mut expected).unwrap();
     assert_eq!(bytes, &expected[..length]);
 }
@@ -233,7 +277,7 @@ fn stock_fields_preserve_untouched_values_and_never_index_outside_a_block() {
     edited.set(Field::SensorPulses, 3, 28);
     assert!(edited.valid_patch(&original, 28));
     let vendor = Block::from_bytes(Group::Vendor, &[0; 71]).unwrap();
-    assert!(vendor.write_frame(&mut [0; 75]).is_none());
+    assert!(vendor.write_frame(&mut [0; MAX_DATA + 4]).is_none());
     for group in [Group::Basic, Group::Pas, Group::Throttle] {
         for offset in 0..group.length() {
             let field = Field::at(group, offset).unwrap();

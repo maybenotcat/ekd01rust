@@ -2,12 +2,14 @@
 use super::settings::*;
 use crate::motor::bafang_can::transfer::RequestResult;
 
+const MAX_REPLY_BYTES: usize = u8::MAX as usize + 3;
+
 pub struct Session {
     pub view: View,
     queued: Option<Operation>,
     active: Option<Operation>,
     expected: Option<Block>,
-    bytes: [u8; MAX_DATA + 3],
+    bytes: [u8; MAX_REPLY_BYTES],
     used: usize,
     sent: u32,
     tx_offset: usize,
@@ -20,7 +22,7 @@ impl Default for Session {
             queued: None,
             active: None,
             expected: None,
-            bytes: [0; MAX_DATA + 3],
+            bytes: [0; MAX_REPLY_BYTES],
             used: 0,
             sent: 0,
             tx_offset: 0,
@@ -51,7 +53,7 @@ impl Session {
             let Some(original) = self.view.block else {
                 return self.invalid_request();
             };
-            if revision != self.view.revision
+            if self.view.extended_reply || revision != self.view.revision
                 || !block.valid_patch(&original, self.view.limits())
             {
                 return self.invalid_request();
@@ -157,11 +159,15 @@ impl Session {
         self.used += 1;
         let length = match operation {
             Operation::Read(group) => {
-                if self.used == 2 && byte as usize != group.length() {
+                if self.used < 2 {
+                    return;
+                }
+                let declared = self.bytes[1] as usize;
+                if declared < group.length() {
                     self.fail(State::Invalid);
                     return;
                 }
-                group.length() + 3
+                declared + 3
             }
             Operation::Write { .. } => 3,
             Operation::Calibrate(_) => 9,
@@ -179,7 +185,13 @@ impl Session {
         self.active = None;
         match operation {
             Operation::Read(group) => {
-                let block = Block::from_bytes(group, &self.bytes[2..length - 1]).unwrap();
+                let payload_end = if group == Group::Identification {
+                    length - 1
+                } else {
+                    2 + group.length()
+                };
+                let block = Block::from_bytes(group, &self.bytes[2..payload_end]).unwrap();
+                self.view.extended_reply = group != Group::Identification && length != group.length() + 3;
                 if group == Group::General {
                     self.view.general = Some(block);
                     self.view.current_cap = Some(block.bytes()[15]).filter(|cap| *cap != 0);
@@ -198,7 +210,7 @@ impl Session {
                 self.view.block = Some(block);
                 self.view.revision = self.view.revision.wrapping_add(1);
                 self.view.state = match self.expected.take() {
-                    Some(expected) if expected == block => State::Verified,
+                    Some(expected) if !self.view.extended_reply && expected == block => State::Verified,
                     Some(_) => State::Mismatch,
                     None => State::Ready,
                 };
@@ -220,6 +232,7 @@ impl Session {
                 }
                 self.view.group = None;
                 self.view.block = None;
+                    self.view.extended_reply = false;
                 self.view.revision = self.view.revision.wrapping_add(1);
                 self.view.calibration = Some(Calibration {
                     saved: self.bytes[3] as i8,
