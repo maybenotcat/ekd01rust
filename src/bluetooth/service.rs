@@ -240,15 +240,8 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                                     security_level,
                                     bond,
                                 } => {
-                                    // An old auto-reconnecting phone must leave room for a new
-                                    // pairing. Fresh SMP must commit before it gains RPC access.
-                                    if !pairing_started.get()
-                                        && super::pairing::PairingControl::enabled(
-                                            crate::soc::time::Timer::now(),
-                                        )
-                                    {
-                                        break;
-                                    }
+                                    // An open pairing window does not revoke a saved bond.
+                                    // Fresh SMP still needs to commit before it gains RPC access.
                                     if security_level.authenticated() && !pairing_started.get() {
                                         if let Some(bond) = &bond {
                                             if journal.borrow_mut().contains(&bond.identity) {

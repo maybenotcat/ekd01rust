@@ -46,8 +46,7 @@ impl PairingSession {
         self.window.is_some() && self.window == current
     }
     pub fn releases_slot(self, current: Option<u32>, authorized: bool) -> bool {
-        (current.is_some() && current != self.window)
-            || (self.window.is_some() && current.is_none() && !authorized)
+        !authorized && current != self.window
     }
     pub fn authorized_encryption(
         authenticated: bool,
@@ -121,7 +120,8 @@ mod tests {
     fn reconnect_and_fresh_pairing_have_distinct_authorization_and_slot_rules() {
         let reconnect = PairingSession::new(None);
         assert!(!reconnect.releases_slot(None, true));
-        assert!(reconnect.releases_slot(Some(1), true));
+        assert!(!reconnect.releases_slot(Some(1), true));
+        assert!(reconnect.releases_slot(Some(1), false));
         assert!(!reconnect.accepts_passkey(None));
         let pairing = PairingSession::new(Some(1));
         assert!(pairing.accepts_passkey(Some(1)));
@@ -130,7 +130,8 @@ mod tests {
         assert!(!pairing.releases_slot(Some(1), false));
         assert!(pairing.releases_slot(None, false));
         assert!(!pairing.releases_slot(None, true)); // Successful pairing keeps its connection.
-        assert!(pairing.releases_slot(Some(2), true));
+        assert!(!pairing.releases_slot(Some(2), true));
+        assert!(pairing.releases_slot(Some(2), false));
         assert!(PairingSession::authorized_encryption(
             true, false, true, false
         ));
