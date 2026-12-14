@@ -62,7 +62,11 @@ impl BondRepository {
         use ekd01_app_protocol::Status;
         let journal = self.loaded().map_err(|_| Status::Storage)?;
         let next = journal.table.removing_identity(generation, kind, address)?;
-        journal.commit(next).map_err(|_| Status::Storage)
+        journal.commit(next).map_err(|error| {
+            use core::fmt::Write;
+            let _ = writeln!(crate::soc::DebugUart, "[BLE] CLIENT_REVOKE_STORAGE_FAILED: {error:?}");
+            Status::Storage
+        })
     }
 }
 impl BondJournal {

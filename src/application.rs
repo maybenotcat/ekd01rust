@@ -189,6 +189,9 @@ impl Application {
                     self.bonds
                         .borrow_mut()
                         .revoke(generation, client.kind, client.address);
+                if let Err(status) = result {
+                    crate::soc::DebugUart::hex("[BLE] CLIENT_REVOKE_STATUS", status as u32);
+                }
                 if result.is_ok()
                     && crate::bluetooth::rpc::peer() == Some((client.kind, client.address))
                 {

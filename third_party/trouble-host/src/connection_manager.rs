@@ -578,6 +578,14 @@ impl<'d, P: PacketPool> ConnectionManager<'d, P> {
                 #[cfg(feature = "security")]
                 {
                     storage.resolvable_addrs = resolvable_addrs;
+                    // Software resolution supplies the bond identity, but SMP also
+                    // needs the address used on the link for f5 and f6.
+                    if storage.resolvable_addrs.peer.is_none()
+                        && peer_addr.kind == AddrKind::RANDOM
+                        && peer_addr != identity.addr
+                    {
+                        storage.resolvable_addrs.peer = Some(peer_addr.addr);
+                    }
                 }
 
                 match role {
@@ -1580,6 +1588,27 @@ pub(crate) mod tests {
             bond_storage,
         );
         Box::leak(Box::new(mgr))
+    }
+
+    #[cfg(feature = "security")]
+    #[test]
+    fn software_resolution_preserves_on_air_address_for_pairing() {
+        let mgr = setup();
+        let identity = Identity {
+            addr: Address::new(AddrKind::PUBLIC, BdAddr::new(ADDR_2)),
+            irk: crate::IdentityResolvingKey::new(0x8b3958c158ed64467bd27bc90d3cf54d),
+        };
+        let rpa = BdAddr::new([0x92, 0xF2, 0x8F, 0x84, 0x72, 0x4F]);
+        unwrap!(mgr.security_manager.add_bond_information(crate::BondInformation::new(
+            identity, crate::LongTermKey::new(1), SecurityLevel::EncryptedAuthenticated, true,
+        )));
+        unwrap!(mgr.connect(
+            ConnHandle::new(0), Address::new(AddrKind::RANDOM, rpa),
+            LeConnRole::Peripheral, ConnParams::new(),
+        ));
+        let storage = mgr.connection(0);
+        assert_eq!(storage.peer_identity, identity);
+        assert_eq!(storage.resolvable_addrs.peer, Some(rpa));
     }
 
     #[test]

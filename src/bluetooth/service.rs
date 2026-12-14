@@ -467,17 +467,17 @@ pub async fn run(bus: FlashBus, journal: super::bonds::BondOwner) -> ! {
                             }
                             embassy_time::Timer::after_ticks(8).await;
                         }
-                        // Prune the current revoked bond before advertising again.
-                        let peer = connection.raw().peer_identity();
-                        if !journal.borrow_mut().contains(&peer) {
-                            let _ = stack.remove_bond_information(peer);
-                        }
                     };
                     select(
                         select(requests, select(notifications, responses)),
                         revocation,
                     )
                     .await;
+                    // A disconnect or SMP failure can win the select before the revocation timer.
+                    let peer = connection.raw().peer_identity();
+                    if !journal.borrow_mut().contains(&peer) {
+                        let _ = stack.remove_bond_information(peer);
+                    }
                     super::rpc::end_session(session);
                     if let Some(window) = pairing_window {
                         super::pairing::PairingControl::clear_passkey(window);
