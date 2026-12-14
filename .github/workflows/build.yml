@@ -140,7 +140,8 @@ jobs:
     permissions:
       actions: read
     steps:
-      - name: Fetch archives from this run
+      - &download_artifacts
+        name: Fetch archives from this run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -192,3 +193,54 @@ jobs:
             -F 'linux=@ekd01-flasher-linux-x86_64.tar.gz' \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMediaGroup" |
             jq -e 'if .ok then true else error(.description) end'
+
+  nightly:
+    name: Update nightly prerelease
+    needs: [firmware, flasher]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: publish-nightly
+      queue: max
+    steps:
+      - *download_artifacts
+      - name: Publish this build under the permanent nightly tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          files=(ekd01-can.zip ekd01-uart.zip
+                 ekd01-flasher-windows-x86_64.exe ekd01-flasher-linux-x86_64.tar.gz)
+          for file in "${files[@]}"; do test -s "$file"; done
+
+          url="$GITHUB_SERVER_URL/$GH_REPO"
+          printf 'Automated prerelease from [%s](%s/commit/%s). [Build #%s](%s/actions/runs/%s)\n\n<!-- nightly-run:%s -->\n' \
+            "${GITHUB_SHA:0:7}" "$url" "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$url" "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" > notes.md
+          repo="repos/$GH_REPO"
+          tag=$(gh api "$repo/git/matching-refs/tags/nightly" --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha')
+          if [[ -z "$tag" ]]; then
+            gh release create nightly --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title Nightly --notes-file notes.md "${files[@]}"
+            exit 0
+          fi
+
+          # Only replace our own prerelease. Older builds can finish after newer ones.
+          previous=$(gh release view nightly --json isDraft,isPrerelease,body \
+            --jq 'select(.isPrerelease and (.isDraft | not)) | .body' |
+            sed -n 's/^<!-- nightly-run:\([0-9][0-9]*\) -->$/\1/p')
+          [[ "$previous" =~ ^[0-9]+$ ]] || { echo "Refusing to overwrite an unmanaged nightly tag" >&2; exit 1; }
+          if (( previous > GITHUB_RUN_NUMBER )); then
+            echo "A newer nightly is already published"
+            exit 0
+          fi
+
+          gh release upload nightly --clobber "${files[@]}"
+          if [[ "$tag" != "$GITHUB_SHA" ]]; then
+            gh api --method PATCH "$repo/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true --silent
+          fi
+          gh release edit nightly --notes-file notes.md --prerelease --latest=false
