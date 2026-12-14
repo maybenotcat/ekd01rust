@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: firmware-${{ github.workflow }}-${{ github.ref }}
+  # Every push must finish independently, even when another push follows.
+  group: firmware-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -129,3 +130,65 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+  telegram:
+    name: Publish flash kits and flashers to Telegram
+    needs: [firmware, flasher]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Fetch archives from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$repo/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > artifacts.json
+          download() {
+            local id
+            id=$(jq -er --arg name "$1-$GITHUB_SHA" '
+              [.artifacts[] | select(.name == $name and .expired == false)] |
+              if length == 1 then .[0].id else error("Missing or ambiguous artifact: " + $name) end
+            ' artifacts.json)
+            gh api "$repo/artifacts/$id/zip" > "$1.zip"
+            unzip -tq "$1.zip"
+          }
+          for variant in can uart; do
+            download "ekd01-$variant"
+            unzip -p "ekd01-$variant.zip" image.json |
+              jq -e --arg variant "$variant" '(.hardware | ascii_downcase) == $variant' > /dev/null
+          done
+          for file in ekd01-flasher-windows-x86_64.exe ekd01-flasher-linux-x86_64.tar.gz; do
+            archive=${file%%.*}
+            download "$archive"
+            unzip -p "$archive.zip" "$file" > "$file"
+            test -s "$file"
+          done
+      - name: Send document album
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          : "${TELEGRAM_BOT_TOKEN:?Missing TELEGRAM_BOT_TOKEN}"
+          : "${TELEGRAM_CHAT_ID:?Missing TELEGRAM_CHAT_ID}"
+          subject=$(jq -r '(.head_commit.message // "") | split("\n")[0][:240]' "$GITHUB_EVENT_PATH")
+          caption=$(printf 'EKD01 Rust — Build #%s\n%s · %s\n%s/%s/commit/%s' \
+            "$GITHUB_RUN_NUMBER" "${GITHUB_SHA:0:7}" "$subject" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA")
+          media=$(jq -cn --arg caption "$caption" '[
+            {type:"document", media:"attach://can", caption:$caption},
+            {type:"document", media:"attach://uart"},
+            {type:"document", media:"attach://windows"},
+            {type:"document", media:"attach://linux"}
+          ]')
+          curl --silent --show-error --fail-with-body --max-time 180 \
+            --form-string "chat_id=$TELEGRAM_CHAT_ID" \
+            --form-string "media=$media" \
+            -F 'can=@ekd01-can.zip' -F 'uart=@ekd01-uart.zip' \
+            -F 'windows=@ekd01-flasher-windows-x86_64.exe' \
+            -F 'linux=@ekd01-flasher-linux-x86_64.tar.gz' \
+            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMediaGroup" |
+            jq -e 'if .ok then true else error(.description) end'
