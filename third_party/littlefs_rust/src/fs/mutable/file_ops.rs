@@ -294,16 +294,11 @@ impl<D: BlockDevice + 'static> FilesystemMut<D> {
         // Old file data remains reachable through the current metadata until
         // this final root commit lands. The newly allocated CTZ blocks are
         // deliberately unreachable during the data-programming phase.
-        let root_block = if pair.pair == self.fs.root.pair {
-            self.build_root_append_block(&entries)?
+        if pair.pair == self.fs.root.pair {
+            self.append_root_entries_native(&entries)?;
         } else {
-            self.build_pair_append_block(&pair, &entries)?
-        };
-        self.cache
-            .prog(&mut self.device, pair.active_block, root_block.off, &root_block.data)?;
-        self.cache.sync(&mut self.device)?;
-        self.allocator = allocator;
-        self.refresh_after_native_write()?;
+            self.append_pair_entries_native(&pair, &entries)?;
+        }
         self.rebuild_allocator_from_visible_state()?;
         Ok(true)
     }

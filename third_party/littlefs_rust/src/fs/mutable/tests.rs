@@ -1,7 +1,23 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::MemoryBlockDevice;
+    use crate::{InlineMax, MemoryBlockDevice};
+
+    #[test]
+    fn replacing_root_ctz_file_compacts_full_metadata_log() {
+        let cfg = Config { block_size: 4096, block_count: 32 };
+        let mut device = MemoryBlockDevice::new_erased(cfg).unwrap();
+        let options = FilesystemOptions { inline_max: InlineMax::Limit(128), ..Default::default() };
+        Filesystem::format_device_lazy_with_options(&mut device, options.clone()).unwrap();
+        let mut fs = Filesystem::mount_device_mut_with_options(device, options).unwrap();
+        for generation in 0..400u32 {
+            let mut record = [0; 416];
+            record[..4].copy_from_slice(&generation.to_le_bytes());
+            let path = if generation % 2 == 0 { "/ble-bonds-a" } else { "/ble-bonds-b" };
+            fs.write_file(path, &record).unwrap_or_else(|err| panic!("generation {generation}: {err:?}"));
+            assert_eq!(fs.read_file(path).unwrap(), record);
+        }
+    }
 
     #[derive(Clone)]
     struct RecordingBlockDevice {
