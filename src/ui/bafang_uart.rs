@@ -50,12 +50,13 @@ impl Editor {
         self.page = Page::Root;
         self.selected = 0;
         if self.pending.is_none() {
-            self.pending = Some(Operation::Read(Group::Identification));
+            self.pending = Some(Operation::Read(Group::General));
         }
     }
     fn group(&self) -> Option<Group> {
         match self.page {
-            Page::Root | Page::Information => Some(Group::Identification),
+            Page::Root => Some(Group::General),
+            Page::Information => Some(Group::Identification),
             Page::Basic | Page::Current | Page::Speed => Some(Group::Basic),
             Page::Pas => Some(Group::Pas),
             Page::Throttle => Some(Group::Throttle),
@@ -173,6 +174,12 @@ impl Editor {
             });
         } else if self.page == Page::Information {
             rows.push(Row {
+                label: 404,
+                index: 0,
+                value: None,
+                kind: Kind::Information,
+            });
+            rows.push(Row {
                 label: 402,
                 index: 0,
                 value: None,
@@ -257,14 +264,14 @@ impl Editor {
                                     let value = field.adjusted(
                                         value,
                                         direction,
-                                        self.view.current_cap.unwrap_or(28),
+                                        self.view.limits(),
                                     );
                                     let old = block.get(field);
                                     if old != Some(value)
                                         && block.set(
                                             field,
                                             value,
-                                            self.view.current_cap.unwrap_or(28),
+                                            self.view.limits(),
                                         )
                                     {
                                         self.dirty = true;

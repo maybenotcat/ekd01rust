@@ -1002,6 +1002,9 @@ msgstr "Лимит тока — уровень"
 msgid "Designated assist level"
 msgstr "Заданный уровень ассиста"
 
+msgid "Controller model"
+msgstr "Модель контроллера"
+
 msgid "Firmware current cap"
 msgstr "Предел тока прошивки"
 

@@ -877,6 +877,9 @@ msgstr "Corriente del nivel"
 msgid "Designated assist level"
 msgstr "Asistencia fija"
 
+msgid "Controller model"
+msgstr "Modelo del controlador"
+
 msgid "Firmware current cap"
 msgstr "L?mite de corriente del firmware"
 

@@ -325,7 +325,15 @@ impl MotorBackend for BafangUartClient {
                         self.status.last_motor_rx = now;
                     }
                 }
-                self.next_tx = now.wrapping_add(2);
+                let gap = if !self.configuration.receiving()
+                    && self.configuration.view.state == settings::State::Ready
+                    && self.configuration.view.group == Some(settings::Group::General)
+                {
+                    7 // At 128 Hz, leave at least 50 ms after the baud/identity exchange.
+                } else {
+                    2
+                };
+                self.next_tx = now.wrapping_add(gap);
             } else if let Some(pending) = self.pending.as_mut() {
                 self.link.activity(now, &mut self.status.telemetry);
                 if pending.push(byte) {

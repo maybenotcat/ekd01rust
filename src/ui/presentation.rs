@@ -820,6 +820,12 @@ impl UserInterface {
                     text: if row.label == 402 {
                         editor.draft.filter(|b| b.group == crate::motor::bafang_uart::settings::Group::Identification)
                             .and_then(|b| core::str::from_utf8(b.bytes()).ok().map(slint::SharedString::from)).unwrap_or_default()
+                    } else if row.label == 404 {
+                        editor.view.general.and_then(|block| {
+                            let manufacturer = core::str::from_utf8(&block.bytes()[..4]).ok()?;
+                            let model = core::str::from_utf8(&block.bytes()[4..8]).ok()?;
+                            Some(slint::SharedString::from(alloc::format!("{manufacturer} {model}")))
+                        }).unwrap_or_default()
                     } else { slint::SharedString::default() },
                 }).collect();
                 Self::update_model(&self.stock_rows, rows);

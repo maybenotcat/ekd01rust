@@ -67,6 +67,22 @@ fn stock_reads_are_fragmented_counted_and_checksum_validated() {
     assert_eq!(session.view.state, State::Invalid);
 }
 #[test]
+fn general_request_matches_programming_tool_and_sets_motor_limits() {
+    let mut session = Session::default();
+    assert_eq!(session.request(Operation::Read(Group::General)), RequestResult::Accepted);
+    assert_eq!(send(&mut session, 0), [0x11, 0x51, 0x04, 0xb0, 0x05]);
+    let general = Block::from_bytes(Group::General, b"SZBFSW06225021\x01\x19").unwrap();
+    for byte in reply(general) {
+        session.push(byte);
+    }
+    assert_eq!(session.view.general, Some(general));
+    assert_eq!(Field::MaximumCurrent.bounds(session.view.limits()), (0, 25));
+    assert_eq!(Field::LowVoltage.bounds(session.view.limits()), (28, 32));
+    load(&mut session, basic());
+    assert_eq!(session.view.general, Some(general));
+}
+
+#[test]
 fn stock_identity_selects_only_the_verified_compiled_current_cap() {
     for (name, cap) in [
         (b"CRR10E4830E105001.1" as &[u8], Some(30)),
@@ -323,7 +339,7 @@ fn stock_editor_reads_before_editing_preserves_the_block_and_can_always_leave() 
     editor.open();
     assert_eq!(
         editor.pending(),
-        Some(Operation::Read(Group::Identification))
+        Some(Operation::Read(Group::General))
     );
     editor.delivered(RequestResult::Accepted);
     editor.synchronize(&View {

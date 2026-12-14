@@ -21,6 +21,7 @@ pub fn request(
     };
     let read = match *group {
         0x50 => Operation::Read(Group::Identification),
+        0x51 => Operation::Read(Group::General),
         0x52 => Operation::Read(Group::Basic),
         0x53 => Operation::Read(Group::Pas),
         0x54 => Operation::Read(Group::Throttle),
@@ -70,7 +71,7 @@ fn patch(view: &View, group: u8, data: &[u8]) -> Result<Operation, Status> {
         .filter(|b| b.group as u8 == group && b.group.writable())
         .ok_or(Status::Conflict)?;
     let field = Field::at(block.group, offset as usize).ok_or(Status::Invalid)?;
-    if block.get(field) == Some(value) || !block.set(field, value, view.current_cap.unwrap_or(28)) {
+    if block.get(field) == Some(value) || !block.set(field, value, view.limits()) {
         return Err(Status::Invalid);
     }
     Ok(Operation::Write {

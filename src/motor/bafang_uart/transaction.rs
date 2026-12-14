@@ -52,7 +52,7 @@ impl Session {
                 return self.invalid_request();
             };
             if revision != self.view.revision
-                || !block.valid_patch(&original, self.view.current_cap.unwrap_or(28))
+                || !block.valid_patch(&original, self.view.limits())
             {
                 return self.invalid_request();
             }
@@ -77,6 +77,10 @@ impl Session {
         };
         let mut frame = [0; MAX_DATA + 4];
         let length = match operation {
+            Operation::Read(Group::General) => {
+                frame[..5].copy_from_slice(&[0x11, 0x51, 0x04, 0xb0, 0x05]);
+                5
+            }
             Operation::Read(group) => {
                 frame[..2].copy_from_slice(&[0x11, group as u8]);
                 2
@@ -176,7 +180,10 @@ impl Session {
         match operation {
             Operation::Read(group) => {
                 let block = Block::from_bytes(group, &self.bytes[2..length - 1]).unwrap();
-                if group == Group::Identification {
+                if group == Group::General {
+                    self.view.general = Some(block);
+                    self.view.current_cap = Some(block.bytes()[15]).filter(|cap| *cap != 0);
+                } else if group == Group::Identification && self.view.current_cap.is_none() {
                     // These two stock families enforce different compiled current caps.
                     self.view.current_cap = if block.bytes() == b"CRR10E4830E105001.1" {
                         Some(30)

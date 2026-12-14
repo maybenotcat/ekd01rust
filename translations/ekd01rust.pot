@@ -1003,6 +1003,9 @@ msgstr ""
 msgid "Designated assist level"
 msgstr ""
 
+msgid "Controller model"
+msgstr ""
+
 msgid "Firmware current cap"
 msgstr ""
 

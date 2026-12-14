@@ -5,6 +5,7 @@ pub const MAX_DATA: usize = 71;
 #[repr(u8)]
 pub enum Group {
     Identification = 0x50,
+    General = 0x51,
     Basic = 0x52,
     Pas = 0x53,
     Throttle = 0x54,
@@ -14,6 +15,7 @@ impl Group {
     pub const fn length(self) -> usize {
         match self {
             Self::Identification => 19,
+            Self::General => 16,
             Self::Basic => 24,
             Self::Pas => 11,
             Self::Throttle => 6,
@@ -46,24 +48,33 @@ impl Block {
         &self.bytes[..self.group.length()]
     }
     pub fn get(&self, field: Field) -> Option<u8> {
-        (field.group() == self.group && field.valid_index()).then(|| self.bytes[field.offset()])
+        (field.group() == self.group && field.valid_index()).then(|| {
+            let value = self.bytes[field.offset()];
+            if field == Field::SensorPulses { value & 0x3f } else { value }
+        })
     }
-    pub fn set(&mut self, field: Field, value: u8, current_cap: u8) -> bool {
-        if field.group() != self.group || !field.valid_index() || !field.accepts(value, current_cap)
+    pub fn set(&mut self, field: Field, value: u8, limits: impl Into<Limits>) -> bool {
+        if field.group() != self.group || !field.valid_index() || !field.accepts(value, limits)
         {
             return false;
         }
-        self.bytes[field.offset()] = value;
+        let slot = &mut self.bytes[field.offset()];
+        *slot = if field == Field::SensorPulses { (*slot & 0xc0) | value } else { value };
         true
     }
     /// Validate only edited bytes, preserving unknown/out-of-range readback.
-    pub fn valid_patch(&self, original: &Self, current_cap: u8) -> bool {
+    pub fn valid_patch(&self, original: &Self, limits: impl Into<Limits>) -> bool {
+        let limits = limits.into();
         self.group == original.group
             && self.group.writable()
             && (0..self.group.length()).all(|offset| {
                 self.bytes[offset] == original.bytes[offset]
                     || Field::at(self.group, offset)
-                        .is_some_and(|field| field.accepts(self.bytes[offset], current_cap))
+                        .is_some_and(|field| {
+                            (field != Field::SensorPulses
+                                || (self.bytes[offset] ^ original.bytes[offset]) & 0xc0 == 0)
+                                && self.get(field).is_some_and(|value| field.accepts(value, limits))
+                        })
             })
     }
     pub fn write_frame(&self, output: &mut [u8; MAX_DATA + 4]) -> Option<usize> {
@@ -174,11 +185,19 @@ impl Field {
             _ => return None,
         })
     }
-    pub const fn bounds(self, current_cap: u8) -> (u8, u8) {
+    pub fn bounds(self, limits: impl Into<Limits>) -> (u8, u8) {
+        let limits = limits.into();
         use Field::*;
         match self {
-            LowVoltage => (38, 43),
-            MaximumCurrent => (0, current_cap),
+            LowVoltage => match limits.voltage_class {
+                Some(0) => (18, 22),
+                Some(1) => (28, 32),
+                None | Some(2) => (38, 43),
+                Some(3) => (48, 55),
+                Some(4) => (18, 43),
+                Some(_) => (18, 55),
+            },
+            MaximumCurrent => (0, limits.current_cap),
             LevelCurrent(_) | LevelSpeed(_) | PasStartCurrent | ThrottleStartCurrent => (0, 100),
             Wheel => (32, 60),
             SensorPulses => (1, 63),
@@ -205,12 +224,12 @@ impl Field {
                 | Self::ThrottleSpeed
         )
     }
-    pub fn accepts(self, value: u8, current_cap: u8) -> bool {
-        let (min, max) = self.bounds(current_cap);
+    pub fn accepts(self, value: u8, limits: impl Into<Limits>) -> bool {
+        let (min, max) = self.bounds(limits);
         (min..=max).contains(&value) || self.display_option() && value == 255
     }
-    pub fn adjusted(self, value: u8, direction: i32, current_cap: u8) -> u8 {
-        let (min, max) = self.bounds(current_cap);
+    pub fn adjusted(self, value: u8, direction: i32, limits: impl Into<Limits>) -> u8 {
+        let (min, max) = self.bounds(limits);
         if self.display_option() {
             if value == 255 {
                 return if direction > 0 { min } else { max };
@@ -269,6 +288,28 @@ pub struct View {
     pub block: Option<Block>,
     pub calibration: Option<Calibration>,
     pub current_cap: Option<u8>,
+    pub general: Option<Block>,
     pub revision: u32,
     pub error_field: Option<u8>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Limits {
+    current_cap: u8,
+    voltage_class: Option<u8>,
+}
+
+impl From<u8> for Limits {
+    fn from(current_cap: u8) -> Self {
+        Self { current_cap, voltage_class: None }
+    }
+}
+
+impl View {
+    pub fn limits(&self) -> Limits {
+        Limits {
+            current_cap: self.current_cap.unwrap_or(28),
+            voltage_class: self.general.map(|block| block.bytes()[14]),
+        }
+    }
 }
