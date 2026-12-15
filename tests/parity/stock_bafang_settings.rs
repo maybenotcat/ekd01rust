@@ -67,6 +67,51 @@ fn stock_reads_are_fragmented_counted_and_checksum_validated() {
     assert_eq!(session.view.state, State::Invalid);
 }
 #[test]
+fn stock_reads_accept_both_checksum_variants() {
+    // Read examples from https://github.com/philippsandhaus/bafang-python
+    let packets: &[(Group, &[u8])] = &[
+        (Group::General, &[
+            0x51, 0x10, 0x48, 0x5a, 0x58, 0x54, 0x53, 0x5a, 0x5a, 0x36,
+            0x32, 0x32, 0x32, 0x30, 0x31, 0x31, 0x01, 0x14, 0x1b,
+        ]),
+        (Group::Basic, &[
+            0x52, 0x18, 0x1f, 0x0f, 0x00, 0x1c, 0x25, 0x2e, 0x37, 0x40,
+            0x49, 0x52, 0x5b, 0x64, 0x64, 0x64, 0x64, 0x64, 0x64, 0x64,
+            0x64, 0x64, 0x64, 0x64, 0x34, 0x01, 0xdf,
+        ]),
+        (Group::Pas, &[
+            0x53, 0x0b, 0x03, 0xff, 0xff, 0x64, 0x06, 0x14, 0x0a, 0x19,
+            0x08, 0x14, 0x14, 0x27,
+        ]),
+        (Group::Throttle, &[
+            0x54, 0x06, 0x0b, 0x23, 0x00, 0x03, 0x11, 0x14, 0xac,
+        ]),
+    ];
+    for &(group, packet) in packets {
+        let block = Block::from_bytes(group, &packet[2..packet.len() - 1]).unwrap();
+        let standard = reply(block);
+        for bytes in [packet, standard.as_slice()] {
+            let mut session = Session::default();
+            session.request(Operation::Read(group));
+            send(&mut session, 0);
+            for &byte in bytes {
+                session.push(byte);
+            }
+            assert_eq!(session.view.state, State::Ready);
+            assert_eq!(session.view.block, Some(block));
+        }
+        let mut session = Session::default();
+        session.request(Operation::Read(group));
+        send(&mut session, 0);
+        for &byte in &packet[..packet.len() - 1] {
+            session.push(byte);
+        }
+        session.push(packet[packet.len() - 1] ^ 0x80);
+        assert_eq!(session.view.state, State::Invalid);
+        assert!(session.view.block.is_none());
+    }
+}
+#[test]
 fn extended_basic_reply_checks_the_whole_frame_and_disallows_writes() {
     let mut session = Session::default();
     let block = basic();

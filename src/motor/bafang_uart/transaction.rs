@@ -178,7 +178,14 @@ impl Session {
         let checksum = self.bytes[..length - 1]
             .iter()
             .fold(0u8, |sum, value| sum.wrapping_add(*value));
-        if checksum != self.bytes[length - 1] {
+        let received = self.bytes[length - 1];
+        // Some stock replies count the two header bytes instead of adding
+        // the length field. The declared length still frames the payload.
+        let alternate_read = matches!(
+            operation,
+            Operation::Read(Group::General | Group::Basic | Group::Pas | Group::Throttle)
+        ) && checksum.wrapping_sub(self.bytes[1]).wrapping_add(2) == received;
+        if checksum != received && !alternate_read {
             self.fail(State::Invalid);
             return;
         }
